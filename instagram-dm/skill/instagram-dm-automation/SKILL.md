@@ -53,3 +53,15 @@ description: האוטומציה של שלומי חן (MBTM) שעונה אוטו�
 
 ## מצב פתוח (נכון לנובמבר 2026)
 webhooks נדחו עם `bad signature` עד שהסודות יוכנסו מחדש. לשאול את שלומי אם זה כבר נפתר לפני שמבטיחים שחוק חדש יעבוד.
+
+## API לצ'אטים (לנהל את האוטומציה ישירות מהצ'אט)
+המערכת חושפת API ב-`https://instagram-dm.shlomichen.workers.dev/api/...` עם `Authorization: Bearer <API_TOKEN>`.
+- **הגדרה חד-פעמית:** במק, מתוך תיקיית instagram-dm: `T=$(openssl rand -hex 24); echo "API_TOKEN=$T" >> secrets.local.txt; printf %s "$T" | npx wrangler secret put API_TOKEN`. בצ'אט בענן: לקרוא ל-`request_credential` עם host `instagram-dm.shlomichen.workers.dev` (Bearer), ושלומי מדביק את ה-API_TOKEN בטופס המאובטח (לא בצ'אט). זה גם פותח את הגישה לכתובת.
+- `GET /api/status`: מחובר? שם משתמש, שגיאות, תור.
+- `GET /api/media`: הרילס והפוסטים האחרונים (id, caption, permalink, timestamp). כך מוצאים את ה-media_id של ריל חדש.
+- `GET /api/rules`, `POST /api/rules` (JSON: source=comment/story/dm, keyword, message, media_id, button_text, button_url, public_reply עם \n בין נוסחים, follow_gate 0/1/2, pre_text, flow 0/1), `PATCH /api/rules/<id>`, `DELETE /api/rules/<id>`.
+- `POST /api/rules/<id>/backfill`: שליחה למי שכבר הגיב עם המילה (עד 7 ימים אחורה).
+- `GET /api/activity`, `GET /api/leads`.
+
+**חובה: לפני כל שינוי (POST/PATCH/DELETE/backfill) להציג לשלומי בדיוק מה ייעשה (המילה, הריל, ההודעה, הלינק, למי יישלח) ולחכות ל"מאשר". קריאה (GET) מותרת בלי אישור.**
+דוגמה: `curl -s https://instagram-dm.shlomichen.workers.dev/api/media` (ה-proxy מוסיף את ה-token).

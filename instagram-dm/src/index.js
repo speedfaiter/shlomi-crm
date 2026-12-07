@@ -23,6 +23,8 @@ export default {
     if (path === '/data-deletion') return html(deletionPage(env));
     if (path === '/callback') return oauthCallback(url, env);
 
+    if (path.startsWith('/api/')) return api(request, url, env);
+
     if (path === '/' || path.startsWith('/admin') || path === '/connect') {
       if (!isAdmin(request, env)) {
         return new Response('נדרשת סיסמה', {
@@ -487,6 +489,88 @@ async function setSettings(env, obj) {
     'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
   );
   await env.DB.batch(Object.entries(obj).map(([k, v]) => stmt.bind(k, v)));
+}
+
+// ---------- API לצ'אטים של Claude ----------
+// גישה עם Authorization: Bearer <API_TOKEN>. כל שינוי נעשה רק אחרי ששלומי אישר בצ'אט (ההנחיה בסקיל).
+
+const json = (data, status = 200) => new Response(JSON.stringify(data, null, 2), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8' },
+});
+
+const RULE_FIELDS = ['source', 'keyword', 'media_id', 'media_label', 'media_thumb', 'message', 'public_reply',
+  'button_text', 'button_url', 'flow', 'follow_gate', 'pre_text', 'active'];
+
+async function api(request, url, env) {
+  const h = request.headers.get('Authorization') || '';
+  if (!env.API_TOKEN || !h.startsWith('Bearer ') || !meta.timingSafeEqual(h.slice(7), env.API_TOKEN)) {
+    return json({ error: 'unauthorized' }, 401);
+  }
+  const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
+  const [, resource, idPart, sub] = parts;
+  const id = Number(idPart);
+  const method = request.method;
+  const s = await getSettings(env);
+
+  if (resource === 'status' && method === 'GET') {
+    const pending = await env.DB.prepare(`SELECT COUNT(*) AS n FROM sends WHERE status = 'pending'`).first('n');
+    return json({ connected: Boolean(s.token), username: s.username || null, token_error: s.token_error || null, pending });
+  }
+  if (resource === 'media' && method === 'GET') {
+    if (!s.token) return json({ error: 'not connected' }, 409);
+    const media = await meta.listMedia(env, s.token);
+    return json(media.map((m) => ({
+      id: m.id, caption: (m.caption || '').slice(0, 200), type: m.media_product_type, permalink: m.permalink,
+      timestamp: m.timestamp, thumb: m.thumbnail_url || m.media_url,
+    })));
+  }
+  if (resource === 'rules' && !idPart && method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT * FROM rules ORDER BY created_at DESC').all();
+    return json(results);
+  }
+  if (resource === 'rules' && !idPart && method === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    const source = ['comment', 'story', 'dm'].includes(b.source) ? b.source : 'comment';
+    const keyword = String(b.keyword || '').trim();
+    const flow = b.flow ? 1 : 0;
+    const message = String(b.message || '').trim() || (flow ? 'שאלון' : '');
+    if (!keyword || !message) return json({ error: 'keyword and message are required' }, 400);
+    const buttonUrl = b.button_url ? String(b.button_url).trim() : null;
+    if (buttonUrl && !/^https:\/\//.test(buttonUrl)) return json({ error: 'button_url must start with https://' }, 400);
+    const r = await env.DB.prepare(
+      `INSERT INTO rules (source, keyword, media_id, media_label, media_thumb, message, public_reply, button_text, button_url, flow, follow_gate, pre_text, active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    ).bind(source, keyword, source === 'comment' ? b.media_id || null : null, b.media_label || null, b.media_thumb || null,
+      message, source === 'comment' ? b.public_reply || null : null, buttonUrl ? (b.button_text || 'לפתיחה').slice(0, 20) : null,
+      buttonUrl, flow, [0, 1, 2].includes(b.follow_gate) ? b.follow_gate : 0, b.pre_text || null, now()).run();
+    return json({ ok: true, id: r.meta.last_row_id }, 201);
+  }
+  if (resource === 'rules' && id && !sub && method === 'PATCH') {
+    const b = await request.json().catch(() => ({}));
+    const keys = Object.keys(b).filter((k) => RULE_FIELDS.includes(k));
+    if (!keys.length) return json({ error: 'nothing to update' }, 400);
+    if (b.button_url && !/^https:\/\//.test(b.button_url)) return json({ error: 'button_url must start with https://' }, 400);
+    await env.DB.prepare(`UPDATE rules SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
+      .bind(...keys.map((k) => b[k] ?? null), id).run();
+    return json({ ok: true });
+  }
+  if (resource === 'rules' && id && !sub && method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM rules WHERE id = ?').bind(id).run();
+    return json({ ok: true });
+  }
+  if (resource === 'rules' && id && sub === 'backfill' && method === 'POST') {
+    const n = await backfill(env, id);
+    return typeof n === 'number' ? json({ ok: true, queued: n }) : json({ error: 'backfill failed' }, 400);
+  }
+  if (resource === 'activity' && method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT * FROM sends ORDER BY created_at DESC LIMIT 50').all();
+    return json(results);
+  }
+  if (resource === 'leads' && method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT * FROM leads ORDER BY updated_at DESC LIMIT 100').all();
+    return json(results.map((l) => ({ ...l, answers: JSON.parse(l.answers || '{}') })));
+  }
+  return json({ error: 'not found' }, 404);
 }
 
 function isAdmin(request, env) {
