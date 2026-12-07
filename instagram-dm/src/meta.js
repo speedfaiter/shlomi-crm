@@ -81,6 +81,19 @@ export async function listMedia(env, token) {
   return res.data || [];
 }
 
+// כל התגובות על פוסט/ריל (עד כמה עמודים), כדי לשלוח גם למי שהגיב לפני שהחוק נוסף
+export async function listComments(env, token, mediaId, maxPages = 10) {
+  const p = new URLSearchParams({ fields: 'id,text,timestamp,username,from', limit: '50', access_token: token });
+  let url = graph(env, `/${mediaId}/comments?${p}`);
+  const all = [];
+  for (let i = 0; url && i < maxPages; i++) {
+    const res = await call(url);
+    all.push(...(res.data || []));
+    url = res.paging?.next || null;
+  }
+  return all;
+}
+
 // Private Reply: הודעה פרטית אחת למי שהגיב, עד 7 ימים מהתגובה
 // הודעה עם כפתור (Button Template) אם הוגדר כפתור, אחרת טקסט רגיל
 export function buildMessage(text, button) {

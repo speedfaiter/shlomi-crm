@@ -12,10 +12,13 @@ const MSG = {
   cancelled: 'החיבור בוטל',
   missing: 'חסרה מילת מפתח או הודעה',
   badurl: 'הקישור של הכפתור צריך להתחיל ב-https://',
+  backfill_error: 'לא הצלחתי לבדוק תגובות קודמות (רק לחוקים של תגובות, וכשהחשבון מחובר)',
 };
 
 export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaError, leads = [], msg }) {
   const connected = Boolean(s.token);
+  const backfilled = /^backfill_(\d+)$/.exec(msg || '');
+  const flash = backfilled ? `נמצאו ${backfilled[1]} תגובות קודמות, וההודעות בדרך 📬` : MSG[msg];
   return `<!doctype html>
 <html lang="he" dir="rtl">
 <head>
@@ -86,7 +89,7 @@ export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaE
   <h1>תגובה ← הודעה</h1>
   <p class="sub">מישהו כותב מילת מפתח, ומקבל ממך הודעה פרטית אוטומטית.</p>
 
-  ${msg && MSG[msg] ? `<div class="flash">${MSG[msg]}</div>` : ''}
+  ${flash ? `<div class="flash">${flash}</div>` : ''}
 
   <div class="card status">
     <div>
@@ -169,6 +172,7 @@ export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaE
         </div>
         <div class="actions">
           <form method="post"><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="${r.id}"><button class="ghost">${r.active ? 'כיבוי' : 'הפעלה'}</button></form>
+          ${(r.source || 'comment') === 'comment' && !r.flow ? `<form method="post"><input type="hidden" name="action" value="backfill"><input type="hidden" name="id" value="${r.id}"><button class="ghost" title="שולח גם למי שכתב את המילה לפני שהחוק נוסף (עד 7 ימים אחורה)" onclick="return confirm('לשלוח את ההודעה גם לכל מי שכבר הגיב עם המילה בשבוע האחרון?')">שליחה למי שכבר הגיב</button></form>` : ''}
           <form method="post"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${r.id}"><button class="ghost" onclick="return confirm('למחוק את החוק?')">מחיקה</button></form>
         </div>
       </div>`).join('') : '<p class="empty">עוד אין חוקים. מוסיפים את הראשון למעלה.</p>'}

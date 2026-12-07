@@ -188,6 +188,46 @@ async function continueFlow(env, s, userId, msg) {
   return true;
 }
 
+// ---------- שליחה למי שכבר הגיב ----------
+
+const PRIVATE_REPLY_WINDOW = 7 * 24 * HOUR; // מטא מרשה תשובה פרטית לתגובה עד 7 ימים אחריה
+
+// עובר על התגובות הקיימות ומכניס לתור את אלה שמתאימות לחוק. כפילויות נחסמות לפי מזהה התגובה
+async function backfill(env, ruleId) {
+  const s = await getSettings(env);
+  if (!s.token) return 'backfill_error';
+  const rule = await env.DB.prepare('SELECT * FROM rules WHERE id = ?').bind(ruleId).first();
+  if (!rule || (rule.source || 'comment') !== 'comment') return 'backfill_error';
+  let mediaIds = rule.media_id ? [rule.media_id] : [];
+  if (!mediaIds.length) {
+    // חוק לכל הפוסטים: בודקים רק את הפוסטים מהשבוע האחרון
+    const media = await meta.listMedia(env, s.token).catch(() => []);
+    mediaIds = media.filter((m) => Date.parse(m.timestamp) / 1000 > now() - PRIVATE_REPLY_WINDOW).map((m) => m.id);
+  }
+  const { results: rules } = await env.DB.prepare('SELECT * FROM rules WHERE active = 1').all();
+  let added = 0;
+  for (const mediaId of mediaIds) {
+    const comments = await meta.listComments(env, s.token, mediaId).catch((e) => {
+      console.error('backfill comments', e.message);
+      return [];
+    });
+    for (const c of comments) {
+      if (c.from?.id === s.ig_user_id || c.username === s.username) continue;
+      if (Date.parse(c.timestamp) / 1000 < now() - PRIVATE_REPLY_WINDOW) continue;
+      // אותו סדר עדיפויות כמו בתגובה חדשה, אבל שולחים רק אם החוק שנבחר הוא זה שמתאים
+      const match = findRule(rules, 'comment', mediaId, c.text);
+      if (!match || match.id !== rule.id || match.flow) continue;
+      const ins = await env.DB.prepare(
+        `INSERT OR IGNORE INTO sends (event_id, source, rule_id, recipient_id, username, incoming_text, status, created_at)
+         VALUES (?, 'comment', ?, NULL, ?, ?, 'pending', ?)`,
+      ).bind(c.id, rule.id, c.username || '', (c.text || '').slice(0, 500), now()).run();
+      added += ins.meta.changes;
+    }
+  }
+  await drainQueue(env, s);
+  return added;
+}
+
 // ---------- הודעה מקדימה ועוקבים בלבד ----------
 
 const DEFAULT_PRE = 'היי {username}! 👋 ראיתי שביקשת את המדריך 🎁 לשלוח לך?';
@@ -405,6 +445,10 @@ async function adminAction(request, env) {
   if (action === 'toggle') {
     await env.DB.prepare('UPDATE rules SET active = 1 - active WHERE id = ?').bind(id).run();
     return back('saved');
+  }
+  if (action === 'backfill') {
+    const n = await backfill(env, id);
+    return back(typeof n === 'number' ? `backfill_${n}` : n);
   }
   if (action === 'delete') {
     await env.DB.prepare('DELETE FROM rules WHERE id = ?').bind(id).run();
