@@ -185,7 +185,7 @@ export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaE
       ${leads.map((l) => {
         const a = JSON.parse(l.answers || '{}');
         return `<tr>
-          <td>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}<div class="hint">${l.status === 'done' ? 'הושלם' : 'באמצע'}</div></td>
+          <td>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}<div class="hint">${{ done: 'הושלם', offer: 'שאל שאלה', waiting: 'מחכה לך' }[l.status] || 'באמצע'}</div></td>
           ${QUESTIONS.map((q) => `<td>${esc(a[q.key] || '')}</td>`).join('')}
           <td>${esc(a.choice || '')}</td>
           <td><form method="post"><input type="hidden" name="action" value="delete_lead"><input type="hidden" name="user_id" value="${esc(l.user_id)}"><button class="ghost" onclick="return confirm('למחוק את הליד?')">מחיקה</button></form></td>

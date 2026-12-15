@@ -65,6 +65,11 @@ export function stepMessage(step, answers) {
   return { text: COURSES_TEXT, options: COURSES.map((c) => c.title) };
 }
 
+// האם הטקסט הוא אחת מהאפשרויות שהוצעו בשלב הזה (גם אם הקלידו אותה)
+export function isOption(step, answers, text) {
+  return (stepMessage(step, answers).options || []).includes(text.trim());
+}
+
 // מקבלים תשובה ומחזירים את השלב הבא, או את ההודעה האחרונה כשהשאלון נגמר
 export function answer(step, answers, text, settings) {
   const next = { ...answers };

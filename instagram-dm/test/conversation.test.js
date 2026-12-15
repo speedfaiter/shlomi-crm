@@ -1,0 +1,146 @@
+// שיחות מלאות מול ה-Worker: webhook חתום נכנס, מסד נתונים אמיתי בזיכרון, ומטא מדומה שרושמת מה נשלח
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import worker from '../src/index.js';
+import { decide, isQuestion, findTopics } from '../src/faq.js';
+
+const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+console.log = () => {};
+
+function setup() {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(read('schema.sql'));
+  sql.exec(read('seed-rules.sql'));
+  sql.exec("INSERT INTO settings VALUES ('token','t'),('ig_user_id','me'),('username','shlomichen1')");
+  const DB = {
+    prepare(q) {
+      let args = [];
+      const st = {
+        bind(...a) { args = a; return st; },
+        async first(col) { const row = sql.prepare(q).get(...args); return row ? (col ? row[col] : row) : null; },
+        async all() { return { results: sql.prepare(q).all(...args) }; },
+        async run() { const x = sql.prepare(q).run(...args); return { meta: { changes: Number(x.changes) } }; },
+      };
+      return st;
+    },
+  };
+  const env = { DB, IG_APP_SECRET: 'x', GRAPH_VERSION: 'v1' };
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/messages')) sent.push(JSON.parse(init.body).message);
+    return new Response(JSON.stringify({ username: 'dana' }));
+  };
+  let n = 0;
+  async function post(entry) {
+    const raw = JSON.stringify({ entry: [entry] });
+    const jobs = [];
+    const before = sent.length;
+    await worker.fetch(new Request('https://w/webhook', {
+      method: 'POST', body: raw,
+      headers: { 'X-Hub-Signature-256': `sha256=${createHmac('sha256', 'x').update(raw).digest('hex')}` },
+    }), env, { waitUntil: (p) => jobs.push(p) });
+    await Promise.all(jobs);
+    return sent.slice(before).map((m) => m.text || m.attachment.payload.text).join('\n###\n');
+  }
+  const dm = (text, payload, mid = `m${++n}`) => post({ messaging: [{ sender: { id: 'u1' }, message: { mid, text, ...(payload ? { quick_reply: { payload } } : {}) } }] });
+  const comment = (text) => post({ changes: [{ field: 'comments', value: { id: `c${++n}`, text, from: { id: 'u1', username: 'dana' }, media: { id: 'r' } } }] });
+  const lead = () => sql.prepare('SELECT * FROM leads').get();
+  return { dm, comment, lead, sent };
+}
+
+test('a question gets its answer and not the questionnaire', async () => {
+  const { dm, lead } = setup();
+  const out = await dm('היי, כמה אימונים יש בשבוע?');
+  assert.match(out, /נתניה: שלישי וחמישי, 15:00 עד 18:00/);
+  assert.doesNotMatch(out, /שם של הילד/);
+  assert.equal(lead().status, 'offer');
+  assert.match(await dm('ומאיזה גיל?'), /מגיל 5 עד 18/);
+  assert.match(await dm('כן'), /מה השם של הילד/);
+  assert.equal(lead().status, 'active');
+});
+
+test('several questions in one message', async () => {
+  const { dm } = setup();
+  const out = await dm('כמה אימונים יש, מאיזה גיל ומה צריך להביא?');
+  assert.match(out, /אור עקיבא: שני ורביעי/); assert.match(out, /5 עד 18/); assert.match(out, /להביא/);
+});
+
+test('a question in the middle of the questionnaire is not saved as an answer', async () => {
+  const { dm, lead } = setup();
+  assert.match(await dm('אשמח לפרטים'), /מה השם של הילד/);
+  const out = await dm('כמה זה עולה?');
+  assert.match(out, /119₪/); assert.match(out, /מה השם של הילד/);
+  assert.equal(lead().answers, '{}'); assert.equal(lead().step, 0);
+  assert.match(await dm('מתי'), /בן\/בת כמה/);
+  assert.equal(JSON.parse(lead().answers).child, 'מתי');
+});
+
+test('schedule appears once, duration and price by phone', async () => {
+  const { dm } = setup();
+  const out = await dm('כמה אימונים בשבוע ובאיזה ימים?');
+  assert.equal(out.match(/נתניה: שלישי/g).length, 1);
+  assert.match(await dm('כמה זמן נמשך אימון?'), /שעה/);
+  assert.match(await dm('כמה עולה לחודש?'), /בטלפון עם שלומי: 055-4606511/);
+});
+
+test('full questionnaire still works', async () => {
+  const { dm, lead } = setup();
+  await dm('פרטים'); await dm('נועם'); await dm('7-9', '7-9'); await dm('הוא עולה במשקל');
+  await dm('נתניה והסביבה', 'נתניה והסביבה');
+  assert.match(await dm('כן, ניסינו כמה חוגים'), /מה מתאים לכם/);
+  assert.match(await dm('אימון היכרות 119₪', 'אימון היכרות 119₪'), /לחצו לתשלום/);
+  assert.equal(lead().status, 'done');
+  assert.equal(JSON.parse(lead().answers).goal, 'הוא עולה במשקל');
+  assert.match(await dm('איפה אתם נמצאים?'), /נתניה ובאור עקיבא/);
+  assert.equal(lead().status, 'done');
+});
+
+test('unknown question: honest handoff, then the bot stays quiet', async () => {
+  const { dm, lead } = setup();
+  await dm('פרטים');
+  assert.match(await dm('האם צריך אישור מרופא?'), /שלומי יענה לכם כאן/);
+  assert.equal(lead().status, 'waiting');
+  assert.equal(await dm('אוקיי תודה על האימון'), '');
+});
+
+test('guide keyword works in the middle of the questionnaire', async () => {
+  const { dm, lead } = setup();
+  await dm('פרטים');
+  assert.match(await dm('מדריך'), /התפרצויות/);
+  assert.equal(lead().step, 0);
+});
+
+test('"no thanks" stops the questionnaire', async () => {
+  const { dm } = setup();
+  await dm('פרטים');
+  assert.match(await dm('לא תודה'), /עוצרים כאן/);
+});
+
+test('comments: compliments ignored, questions answered, guide unchanged', async () => {
+  const { comment } = setup();
+  assert.equal(await comment('איזה אימון מהמם 🔥'), '');
+  assert.equal(await comment('איפה קנית את החולצה?'), '');
+  assert.match(await comment('כמה עולה האימון?'), /119₪[\s\S]*כתבו לי כאן "כן"/);
+  assert.match(await comment('מדריך'), /התפרצויות/);
+});
+
+test('the same event delivered twice gets one answer', async () => {
+  const { dm } = setup();
+  assert.ok(await dm('מה המחיר?', null, 'same'));
+  assert.equal(await dm('מה המחיר?', null, 'same'), '');
+});
+
+test('routing decisions', () => {
+  const kw = 'איפה, נמצאים, נתניה, אור עקיבא, אימון, אימונים, פרטים, הרשמה, מחיר, עולה, אונליין, ליווי';
+  for (const [text, action] of [
+    ['אימון', 'flow'], ['אפשר פרטים?', 'flow'], ['רוצה אימון לבן שלי', 'flow'], ['אפשר להצטרף לאימון?', 'flow'],
+    ['נתניה', 'flow'], ['מחיר', 'answer'], ['איפה?', 'answer'], ['יש אונליין?', 'answer'], ['כמה אימונים יש לך', 'answer'],
+    ['הבן שלי עולה במשקל', 'ignore'], ['תודה על האימון היום', 'ignore'], ['האימון מתאים לאסתמה?', 'human'],
+    ['מה אתה צריך לאימון', 'answer'], ['איזה אימון מדהים', 'ignore'], ['איזה ימים יש אימונים', 'answer'],
+  ]) assert.equal(decide(text, kw).action, action, text);
+  assert.ok(!isQuestion('נועם')); assert.ok(!isQuestion('ביטחון עצמי'));
+  assert.deepEqual(findTopics('בן כמה צריך להיות?').map((x) => x.key), ['age']);
+});

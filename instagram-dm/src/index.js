@@ -4,6 +4,7 @@ import { adminPage } from './admin.js';
 import { privacyPage, deletionPage } from './pages.js';
 import { esc } from './util.js';
 import * as flow from './flow.js';
+import * as faq from './faq.js';
 
 const HOUR = 3600;
 const TOKEN_REFRESH_AFTER = 20 * 24 * HOUR; // הטוקן תקף 60 יום; מחדשים כל 20
@@ -101,7 +102,7 @@ async function handleEvents(payload, env) {
       const rule = findRule(rules, 'comment', v.media?.id, v.text);
       console.log('comment', JSON.stringify(v.text), rule ? `rule ${rule.id}` : `no rule (of ${rules.length})`);
       if (rule?.flow) {
-        await startFlow(env, s, { event_id: v.id, source: 'comment', rule, user_id: v.from?.id, username: v.from?.username || '', text: v.text });
+        await routeFlow(env, s, { event_id: v.id, source: 'comment', rule, user_id: v.from?.id, username: v.from?.username || '', text: v.text });
         continue;
       }
       if (rule) await enqueue(env, {
@@ -119,10 +120,10 @@ async function handleEvents(payload, env) {
       if (!msg?.mid || msg.is_echo || msg.is_deleted || !msg.text) continue;
       if (m.sender?.id === s.ig_user_id) continue;
       const source = msg.reply_to?.story ? 'story' : 'dm';
-      if (await continueFlow(env, s, m.sender.id, msg)) continue;
+      if (await continueFlow(env, s, m.sender.id, msg, source, rules)) continue;
       const rule = findRule(rules, source, null, msg.text);
       if (rule?.flow) {
-        await startFlow(env, s, { event_id: msg.mid, source, rule, user_id: m.sender.id, username: '', text: msg.text });
+        await routeFlow(env, s, { event_id: msg.mid, source, rule, user_id: m.sender.id, username: '', text: msg.text });
         continue;
       }
       if (rule) await enqueue(env, {
@@ -145,14 +146,53 @@ async function enqueue(env, e) {
 
 const FLOW_TTL = 24 * HOUR; // אחרי יממה בלי תשובה השאלון נסגר (וגם מטא מרשה לענות רק 24 שעות)
 
-async function startFlow(env, s, e) {
-  if (!e.user_id) return;
-  // רושמים את האירוע; אם מטא שלחה אותו פעמיים, השאלון מתחיל פעם אחת
+// רושמים את האירוע. false = מטא שלחה אותו פעמיים וכבר טיפלנו בו
+async function claimEvent(env, e) {
   const ins = await env.DB.prepare(
-    `INSERT OR IGNORE INTO sends (event_id, source, rule_id, recipient_id, username, incoming_text, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'sending', ?)`,
-  ).bind(e.event_id, e.source, e.rule.id, e.user_id, e.username, (e.text || '').slice(0, 500), now()).run();
-  if (!ins.meta.changes) return;
+    `INSERT OR IGNORE INTO sends (event_id, source, rule_id, recipient_id, username, incoming_text, status, created_at, sent_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'sending', ?, ?)`,
+  ).bind(e.event_id, e.source, e.rule.id, e.user_id, e.username, (e.text || '').slice(0, 500), now(), now()).run();
+  return Boolean(ins.meta.changes);
+}
+
+// מילה של השאלון הופיעה. שאלה מקבלת תשובה, בקשה לפרטים פותחת שאלון, ומילה אגבית לא מפעילה כלום
+async function routeFlow(env, s, e) {
+  if (!e.user_id) return;
+  const d = faq.decide(e.text, e.rule.keyword);
+  console.log('route', d.action);
+  if (d.action === 'flow') return startFlow(env, s, e);
+  if (d.action === 'ignore') return;
+  // שאלה בתגובה שאין לנו תשובה עליה: משאירים לשלומי לענות בתגובות
+  if (d.action === 'human' && e.source === 'comment') return;
+  if (!await claimEvent(env, e)) return;
+  const lead = await env.DB.prepare('SELECT status FROM leads WHERE user_id = ?').bind(e.user_id).first();
+  // מי שכבר באמצע השאלון או סיים אותו: רק תשובה, בלי להציע שוב ובלי לדרוס את הפרטים שלו
+  const offer = d.action === 'answer' && !['active', 'done'].includes(lead?.status);
+  const msg = d.action === 'answer' ? faq.answerMessage(d.body, { source: e.source, offer }) : { text: faq.HUMAN_TEXT };
+  try {
+    if (e.source === 'comment') {
+      await meta.sendPrivateReply(env, s.token, s.ig_user_id, e.event_id, msg);
+      const pub = pickVariant(e.rule.public_reply);
+      if (pub) await meta.replyPublicly(env, s.token, e.event_id, fillTemplate(pub, { username: e.username })).catch(() => {});
+    } else {
+      await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id, msg);
+    }
+    if (offer || d.action === 'human') {
+      await env.DB.prepare(
+        `INSERT INTO leads (user_id, username, source, step, answers, status, created_at, updated_at)
+         VALUES (?, ?, ?, 0, '{}', ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
+         WHERE leads.status NOT IN ('active', 'done')`,
+      ).bind(e.user_id, e.username, e.source, offer ? 'offer' : 'waiting', now(), now()).run();
+    }
+    await mark(env, { event_id: e.event_id, username: e.username }, 'sent');
+  } catch (err) {
+    await mark(env, { event_id: e.event_id, username: e.username, attempts: 1 }, 'failed', err.message);
+  }
+}
+
+async function startFlow(env, s, e) {
+  if (!e.user_id || !await claimEvent(env, e)) return;
   const first = flow.stepMessage(0, {});
   const text = `${flow.INTRO}\n\n${first.text}`;
   try {
@@ -176,12 +216,66 @@ async function startFlow(env, s, e) {
   }
 }
 
-// אם האדם באמצע שאלון, ההודעה שלו היא תשובה. מחזיר true אם טיפלנו בה
-async function continueFlow(env, s, userId, msg) {
-  const lead = await env.DB.prepare(`SELECT * FROM leads WHERE user_id = ? AND status = 'active'`).bind(userId).first();
+// ממשיך שיחה פתוחה. מחזיר true אם טיפלנו בהודעה. המצבים של ליד:
+// offer = קיבל תשובה לשאלה והוצע לו שאלון, active = באמצע שאלון, waiting = מחכה לשלומי, done = סיים
+async function continueFlow(env, s, userId, msg, source, rules) {
+  const lead = await env.DB.prepare('SELECT * FROM leads WHERE user_id = ?').bind(userId).first();
   if (!lead || now() - lead.updated_at > FLOW_TTL) return false;
   if (lead.last_mid === msg.mid) return true; // אותה הודעה הגיעה פעמיים
-  const text = (msg.quick_reply?.payload || msg.text || '').trim();
+  // גם ההודעה שפתחה את השיחה יכולה להגיע שוב; היא רשומה ב-sends
+  if (await env.DB.prepare('SELECT 1 AS x FROM sends WHERE event_id = ?').bind(msg.mid).first()) return true;
+  const payload = msg.quick_reply?.payload;
+  const text = (payload || msg.text || '').trim();
+  const send = (m) => meta.sendMessage(env, s.token, s.ig_user_id, userId, m).catch((e) => console.error('flow send', e.message));
+  const touch = (status) => env.DB.prepare('UPDATE leads SET status = ?, last_mid = ?, updated_at = ? WHERE user_id = ?')
+    .bind(status, msg.mid, now(), userId).run();
+
+  // ביקשו מדריך או מתכון: החוק הרגיל שולח אותם גם באמצע שיחה.
+  // בשלב בחירת המסלול "מדריך" הוא תשובה, ולכן שם ממשיכים בשאלון
+  const direct = !payload && findRule(rules.filter((x) => !x.flow), source, null, msg.text);
+  if (direct && !(lead.status === 'active' && lead.step >= flow.CHOICE_STEP)) return false;
+
+  const body = payload ? null : faq.answerText(text);
+  const question = !payload && faq.isQuestion(text);
+
+  if (lead.status !== 'active') {
+    if (question && body) {
+      await touch(lead.status);
+      await send(faq.answerMessage(body, { source: 'dm', offer: lead.status === 'offer' }));
+      return true;
+    }
+    if (lead.status === 'done') return false;
+    if (payload === faq.YES_PAYLOAD || (lead.status === 'offer' && faq.isYes(text) && !question)) {
+      await touch('active');
+      await send(flow.quickReplyMessage(flow.stepMessage(0, {})));
+      return true;
+    }
+    if (lead.status === 'offer' && question) {
+      await touch('waiting');
+      await send({ text: faq.HUMAN_TEXT });
+      return true;
+    }
+    // שלומי ממשיך את השיחה בעצמו: הבוט לא מתערב עם שאלון
+    return lead.status === 'waiting';
+  }
+
+  if (!payload && faq.isStop(text)) {
+    await touch('waiting');
+    await send({ text: faq.STOP_TEXT });
+    return true;
+  }
+  // שאלה באמצע השאלון היא לא תשובה: עונים עליה, ונשארים באותו שלב
+  if (question && !flow.isOption(lead.step, JSON.parse(lead.answers || '{}'), text)) {
+    if (!body) {
+      await touch('waiting');
+      await send({ text: faq.HUMAN_TEXT });
+      return true;
+    }
+    await touch('active');
+    const again = flow.stepMessage(lead.step, JSON.parse(lead.answers || '{}'));
+    await send(flow.quickReplyMessage({ ...again, text: `${body}\n\nואם נוח להמשיך: ${again.text}` }));
+    return true;
+  }
   const r = flow.answer(lead.step, JSON.parse(lead.answers || '{}'), text, s);
   let username = lead.username;
   if (!username) username = await meta.getUsername(env, s.token, userId).catch(() => '');
