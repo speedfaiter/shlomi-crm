@@ -1,0 +1,27 @@
+# ה-Worker של החשבון האנגלי (@shlomichen.global). אותו קוד, מסד נתונים נפרד וטקסטים באנגלית.
+# פריסה: npx wrangler deploy -c wrangler-global.toml
+name = "instagram-dm-global"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "instagram-dm-global"
+database_id = "REPLACE_WITH_ID_FROM_d1_create"
+
+[vars]
+GRAPH_VERSION = "v26.0"
+MAX_PER_HOUR = "150"
+BRAND_NAME = "Shlomi Chen · MBTM"
+CONTACT_EMAIL = "mastermbtm@gmail.com"
+LANG = "en"
+# מטפל רק באירועים של החשבון האנגלי (ה-webhooks מגיעים דרך ה-Worker העברי)
+FILTER_BY_ACCOUNT = "1"
+
+# סודות (npx wrangler secret put <NAME> -c wrangler-global.toml):
+#   IG_APP_SECRET, META_APP_SECRET - אותם ערכים כמו ב-Worker העברי (אותה אפליקציית מטא)
+#   ADMIN_PASSWORD                - סיסמה לדף הניהול של החשבון האנגלי
+#   VERIFY_TOKEN, IG_APP_ID       - אותם ערכים כמו ב-Worker העברי

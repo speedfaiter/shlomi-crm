@@ -69,6 +69,13 @@ async function receiveWebhook(request, env, ctx) {
     console.log('bad signature: check IG_APP_SECRET / META_APP_SECRET');
     return new Response('bad signature', { status: 401 });
   }
+  // אפליקציית מטא אחת שולחת את כל ה-webhooks לכתובת אחת. אם יש חשבון נוסף (למשל החשבון האנגלי)
+  // שרץ ב-Worker משלו, מעבירים אליו את אותה בקשה בדיוק, עם אותה חתימה
+  if (env.FORWARD_URL) {
+    ctx.waitUntil(fetch(env.FORWARD_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sig }, body: raw,
+    }).catch((e) => console.error('forward', e.message)));
+  }
   // עונים למטא מיד, והעבודה ממשיכה ברקע
   ctx.waitUntil(handleEvents(JSON.parse(raw), env).catch((e) => console.error('webhook', e)));
   return new Response('ok');
@@ -82,6 +89,11 @@ async function handleEvents(payload, env) {
   const { results: rules } = await env.DB.prepare('SELECT * FROM rules WHERE active = 1').all();
 
   for (const entry of payload.entry || []) {
+    // FILTER_BY_ACCOUNT=1: מטפלים רק באירועים של החשבון המחובר (כשכמה חשבונות חולקים אפליקציה אחת)
+    if (env.FILTER_BY_ACCOUNT === '1' && entry.id && String(entry.id) !== String(s.ig_user_id)) {
+      console.log('skip entry of another account', entry.id);
+      continue;
+    }
     for (const change of entry.changes || []) {
       if (change.field !== 'comments') continue;
       const v = change.value || {};
@@ -232,12 +244,31 @@ async function backfill(env, ruleId) {
 
 // ---------- הודעה מקדימה ועוקבים בלבד ----------
 
-const DEFAULT_PRE = 'היי {username}! 👋 ראיתי שביקשת את המדריך 🎁 לשלוח לך?';
+// טקסטים קבועים של שלב "עוקבים בלבד". LANG=en בחשבון האנגלי
+const STRINGS = {
+  he: {
+    pre: 'היי {username}! 👋 ראיתי שביקשת את המדריך 🎁 לשלוח לך?',
+    yes: 'ברור, שלח!',
+    profile: 'לפרופיל שלי',
+    followed: 'אני כבר עוקב/ת',
+    notYet: 'עוד לא רואה שעקבת 🙂 לוחצים על "לפרופיל שלי", ואז "עקוב", וחוזרים לכאן ללחוץ "אני כבר עוקב/ת"',
+    almost: 'כמעט! 🙏 המדריך נשלח לעוקבים שלי. עוקבים ולוחצים "אני כבר עוקב/ת":',
+  },
+  en: {
+    pre: 'Hey {username}! 👋 I saw you asked for the guide 🎁 Want me to send it?',
+    yes: 'Yes, send it!',
+    profile: 'Go to my profile',
+    followed: "I'm following ✅",
+    notYet: "I don't see the follow yet 🙂 Tap \"Go to my profile\", hit \"Follow\", then come back and tap \"I'm following\"",
+    almost: 'Almost there! 🙏 The guide is for my followers. Follow me and tap "I\'m following":',
+  },
+};
+const t = (env) => STRINGS[env.LANG] || STRINGS.he;
 
 // במקום הלינק: הודעה מקדימה עם כפתור. הלינק יוצא רק אחרי הלחיצה
-function gateIntro(row, fallbackText) {
-  const pre = fillTemplate(row.pre_text || DEFAULT_PRE, { username: row.username || '' }).replace(/\s*@?\{username\}/g, '');
-  return meta.buttonsMessage(pre || fallbackText, [{ type: 'postback', title: 'ברור, שלח!', payload: `GATE:${row.rule_id}` }]);
+function gateIntro(env, row, fallbackText) {
+  const pre = fillTemplate(row.pre_text || t(env).pre, { username: row.username || '' }).replace(/\s*@?\{username\}/g, '');
+  return meta.buttonsMessage(pre || fallbackText, [{ type: 'postback', title: t(env).yes, payload: `GATE:${row.rule_id}` }]);
 }
 
 async function handleGate(env, s, userId, payload) {
@@ -261,12 +292,10 @@ async function handleGate(env, s, userId, payload) {
     return;
   }
   const profile = `https://www.instagram.com/${s.username}/`;
-  const text = kind === 'FOLLOWED'
-    ? 'עוד לא רואה שעקבת 🙂 לוחצים על "לפרופיל שלי", ואז "עקוב", וחוזרים לכאן ללחוץ "אני כבר עוקב/ת"'
-    : 'כמעט! 🙏 המדריך נשלח לעוקבים שלי. עוקבים ולוחצים "אני כבר עוקב/ת":';
+  const text = kind === 'FOLLOWED' ? t(env).notYet : t(env).almost;
   await send(meta.buttonsMessage(text, [
-    { type: 'web_url', title: 'לפרופיל שלי', url: profile },
-    { type: 'postback', title: 'אני כבר עוקב/ת', payload: `FOLLOWED:${rule.id}` },
+    { type: 'web_url', title: t(env).profile, url: profile },
+    { type: 'postback', title: t(env).followed, payload: `FOLLOWED:${rule.id}` },
   ]));
 }
 
@@ -304,7 +333,7 @@ async function sendOne(env, s, row) {
     let username = row.username;
     if (row.source === 'comment') {
       const text = fillTemplate(row.message, { username });
-      await sendWithButton(row, text, (msg) => meta.sendPrivateReply(env, s.token, s.ig_user_id, row.event_id, msg));
+      await sendWithButton(env, row, text, (msg) => meta.sendPrivateReply(env, s.token, s.ig_user_id, row.event_id, msg));
       const pub = pickVariant(row.public_reply);
       if (pub) {
         await meta.replyPublicly(env, s.token, row.event_id, fillTemplate(pub, { username }))
@@ -315,7 +344,7 @@ async function sendOne(env, s, row) {
         username = await meta.getUsername(env, s.token, row.recipient_id).catch(() => '');
       }
       const text = fillTemplate(row.message, { username }).replace(/\s*@?\{username\}/g, '');
-      await sendWithButton(row, text, (msg) => meta.sendMessage(env, s.token, s.ig_user_id, row.recipient_id, msg));
+      await sendWithButton(env, row, text, (msg) => meta.sendMessage(env, s.token, s.ig_user_id, row.recipient_id, msg));
     }
     await mark(env, { ...row, username }, 'sent');
   } catch (e) {
@@ -325,10 +354,10 @@ async function sendOne(env, s, row) {
 }
 
 // אם מטא דוחה את הכפתור, שולחים טקסט רגיל עם הקישור בסוף כדי שהאדם יקבל את מה שביקש
-async function sendWithButton(row, text, send) {
+async function sendWithButton(env, row, text, send) {
   if (row.follow_gate) {
     try {
-      return await send(gateIntro(row, text));
+      return await send(gateIntro(env, row, text));
     } catch (e) {
       console.error('gate intro failed, sending the link directly', e.message); // עדיף שיקבל את הלינק מאשר כלום
     }
