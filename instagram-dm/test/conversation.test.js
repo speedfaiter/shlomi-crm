@@ -332,7 +332,7 @@ test('what to bring, the Netanya address when asked, and sensitive topics go to 
   assert.match(await a.dm('מה צריך להביא לאימון?'), /מגבת, בקבוק מים ותלבושת ספורטיבית/);
   const b = setup();
   const n = await b.dm('איפה אתם בנתניה?');
-  assert.match(n, /אייקון פיטנס, קניון נעימי[\s\S]*בן\/בת כמה/);
+  assert.match(n, /בקריית השרון[\s\S]*אחרי ההרשמה[\s\S]*בן\/בת כמה/); assert.doesNotMatch(n, /קניון|אייקון|לנטוס/);
   const c = setup();
   assert.doesNotMatch(await c.dm('איפה אתם?'), /אייקון/);
   for (const t of ['הבן שלי מתבייש, זה מתאים לו?', 'הבת שלי בעודף משקל', 'יש לו הפרעת קשב, זה בסדר?']) {
