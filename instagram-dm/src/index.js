@@ -174,7 +174,7 @@ async function routeFlow(env, s, e) {
   if (faq.isPersonal(e.text)) return handOff(env, s, e);
   const d = faq.decide(e.text, e.rule.keyword);
   console.log('route', d.action);
-  if (d.action === 'flow') return startFlow(env, s, e);
+  if (d.action === 'flow') return startFlow(env, s, e, faq.GREET_ONLY.test(`${normalize(e.text)} `));
   if (d.action === 'ignore') return;
   // שאלה בתגובה שאין לנו תשובה עליה: משאירים לשלומי לענות בתגובות
   if (d.action === 'human' && e.source === 'comment') return;
@@ -265,8 +265,20 @@ function setHandoff(env, userId, username, source, note, phone) {
   ).bind(userId, username || '', source, note, phone, phone ? 'waiting' : 'phone', now()).run();
 }
 
-async function startFlow(env, s, e) {
+async function startFlow(env, s, e, greeting = false) {
   if (!e.user_id || !await claimEvent(env, e)) return;
+  if (greeting) {
+    // רק "שלום": שואלים במה אפשר לעזור (אימונים, או הודעה אישית לשלומי)
+    try {
+      if (e.source === 'comment') await meta.sendPrivateReply(env, s.token, s.ig_user_id, e.event_id, { text: flow.GREET_Q_COMMENT });
+      else await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id, flow.buttons(flow.GREET_Q, [flow.GREET_TRAIN, flow.GREET_PERSONAL]));
+      await setStatus(env, e.user_id, e.username, e.source, 'greet');
+      await mark(env, { event_id: e.event_id, username: e.username }, 'sent');
+    } catch (err) {
+      await mark(env, { event_id: e.event_id, username: e.username, attempts: 1 }, 'failed', err.message);
+    }
+    return;
+  }
   // קודם שואלים אם מכירים את שלומי (מצב know). השאלון מתחיל רק אחרי "כן" להצעה (מצב offer)
   try {
     if (e.source === 'comment') {
@@ -332,6 +344,32 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   if (!payload && faq.isSensitive(text) && !['active', 'waiting'].includes(lead.status) && !(lead.status === 'phone' && answers.sensitive)) {
     await save({ note: text.slice(0, 500), sensitive: 1 }, 'phone');
     await send({ text: faq.SENSITIVE_TEXT });
+    return true;
+  }
+
+  // אחרי "שלום": אימונים, או הודעה אישית לשלומי
+  if (lead.status === 'greet' && payload !== faq.ASK_PAYLOAD && !(question && body)) {
+    const train = payload === 'GREET:train' || (!payload && (/אימון|אימונים|ליווי|כושר|מאמן|חוג|קבוצ|פרטים/.test(normalize(text)) || faq.isYes(text)));
+    if (train) {
+      await save({}, 'know');
+      await send(flow.buttons(flow.KNOW_Q, [flow.KNOW_YES, flow.KNOW_NO].map((o) => [o.title, o.payload])));
+      return true;
+    }
+    if (payload === 'GREET:personal' || /אישי|לשלומי|פרטי/.test(normalize(text))) {
+      await save({}, 'personal');
+      await send({ text: flow.PERSONAL_MSG });
+      return true;
+    }
+    if (!payload) {
+      // כתבו משהו אחר: זו כנראה הודעה לשלומי
+      await save({ note: text.slice(0, 500) }, 'waiting');
+      await send({ text: flow.PERSONAL_THANKS });
+      return true;
+    }
+  }
+  if (lead.status === 'personal' && !payload) {
+    await save({ note: text.slice(0, 500) }, 'waiting');
+    await send({ text: flow.PERSONAL_THANKS });
     return true;
   }
 

@@ -362,8 +362,24 @@ test('personal training: short explanation and a phone call offer', async () => 
 });
 
 test('"שלום" alone and "מחפשת מאמן לילד שלי" open a conversation', async () => {
-  for (const m of ['שלום', 'היי', 'מחפשת מאמן לילד שלי', 'אני מחפש אימון כושר לבת שלי']) {
+  for (const m of ['מחפשת מאמן לילד שלי', 'אני מחפש אימון כושר לבת שלי']) {
     const { dm } = setup();
     assert.match(await dm(m), /מכירים את שלומי/, m);
   }
+});
+
+test('"שלום" asks how we can help: training, or a personal message for Shlomi', async () => {
+  const a = setup();
+  assert.match(await a.dm('שלום'), /איך אפשר לעזור/);
+  assert.deepEqual(a.sent.at(-1).attachment.payload.buttons.map((b) => b.title), ['אימונים / ליווי', 'הודעה אישית לשלומי']);
+  assert.match(await a.postback('GREET:train', 'אימונים / ליווי'), /מכירים את שלומי/);
+  const b = setup();
+  await b.dm('היי');
+  assert.match(await b.postback('GREET:personal', 'הודעה אישית לשלומי'), /כתבו כאן את ההודעה/);
+  assert.match(await b.dm('רציתי להגיד תודה על ההרצאה אתמול'), /שלומי יקרא ויענה/);
+  assert.equal(b.lead().status, 'waiting');
+  assert.equal(await b.dm('עוד משהו'), '');
+  const c = setup();
+  await c.dm('הי');
+  assert.match(await c.dm('איפה האימונים?'), /מאיפה אתם בארץ/);
 });

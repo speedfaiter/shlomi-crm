@@ -185,7 +185,7 @@ export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaE
       ${leads.map((l) => {
         const a = JSON.parse(l.answers || '{}');
         return `<tr>
-          <td>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}<div class="hint">${{ done: 'הושלם', offer: 'שאל שאלה', waiting: 'מחכה לך', know: 'נשאל אם מכיר', menu: 'ראה מסלולים', area: 'נשאל מאיפה', age: 'נשאל גיל', branch: 'בוחר סניף', online: 'הוצע אונליין', video: 'הוצעה שיחת וידאו', kind: 'נשאל קבוצה/אישי', gender: 'נשאל בן/בת', phone: 'מחכה לך (בלי טלפון)' }[l.status] || 'באמצע'}</div></td>
+          <td>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}<div class="hint">${{ done: 'הושלם', offer: 'שאל שאלה', waiting: 'מחכה לך', know: 'נשאל אם מכיר', menu: 'ראה מסלולים', area: 'נשאל מאיפה', age: 'נשאל גיל', branch: 'בוחר סניף', online: 'הוצע אונליין', video: 'הוצעה שיחת וידאו', kind: 'נשאל קבוצה/אישי', greet: 'אמר שלום', personal: 'הודעה אישית', gender: 'נשאל בן/בת', phone: 'מחכה לך (בלי טלפון)' }[l.status] || 'באמצע'}</div></td>
           ${QUESTIONS.map((q) => `<td>${esc(a[q.key] || '')}</td>`).join('')}
           <td>${esc([a.choice || a.service, a.branch].filter(Boolean).join(' · '))}</td>
           <td><bdi dir="ltr">${esc(a.phone || '')}</bdi></td>
