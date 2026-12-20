@@ -50,6 +50,8 @@ export function findAge(text) {
   return n && n >= 2 && n <= 20 ? String(n) : null;
 }
 export const VIDEO_ASK = 'מעולה! 🙏 כדי ששלומי יתאם איתכם את שיחת הווידאו, השאירו כאן מספר טלפון.';
+export const PHONE_NUDGE = 'מעולה! 🙂 כדי ששלומי יחזור אליכם לתיאום, השאירו כאן מספר טלפון.';
+export const PHONE_TAIL = 'וכדי ששלומי יחזור אליכם, השאירו כאן מספר טלפון 🙂';
 export const BRANCH_PHONE = 'רוצים ששלומי יחזור אליכם לתיאום? השאירו כאן מספר טלפון 🙂';
 
 export function pickBranch(text, payload) {

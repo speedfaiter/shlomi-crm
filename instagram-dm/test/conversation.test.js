@@ -315,3 +315,14 @@ test('"באיזה ערים" is a location question', async () => {
   const { dm } = setup();
   assert.match(await dm('באיזה ערים'), /מאיפה אתם בארץ/);
 });
+
+test('asked for a phone, wrote something else: a gentle reminder, at most twice', async () => {
+  const { dm, lead } = setup();
+  await dm('איפה אתם מאמנים'); await dm('נתניה'); await dm('10');
+  assert.match(await dm('אור עקיבא'), /שני ורביעי[\s\S]*מספר טלפון/);
+  assert.match(await dm('מה זה קבוצות אישיים תסביר לי'), /קבוצות קטנות[\s\S]*השאירו כאן מספר טלפון/);
+  assert.match(await dm('אני רוצה קבוצה'), /מעולה! 🙂 כדי ששלומי יחזור אליכם/);
+  assert.equal(JSON.parse(lead().answers).service, 'אימון בקבוצה');
+  assert.equal(await dm('?'), '');
+  assert.match(await dm('0521234567'), /יחזור אליכם בהקדם/);
+});

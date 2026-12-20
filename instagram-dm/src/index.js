@@ -381,9 +381,24 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   }
 
   if (lead.status !== 'active') {
+    // עדיין לא השאירו טלפון אחרי שהתבקשו: עונים, ומזכירים בעדינות (עד פעמיים, בלי לנדנד)
+    // רק במי שהגיע לבקשת הטלפון דרך בחירת סניף או מסלול, ולא על "תודה" או "אוקיי"
+    const nudge = lead.status === 'phone' && !answers.phone && (answers.nudged || 0) < 2
+      && Boolean(answers.branch || answers.service) && !/^(תודה|אוקיי?|סבבה|מעולה|טוב|ביי|👍|🙏)/.test(text);
+    const wanted = flow.pickService(text, null);
     if (question && body) {
+      if (nudge) {
+        await save({ nudged: (answers.nudged || 0) + 1, ...(wanted && !answers.service ? { service: wanted.title } : {}) }, 'phone');
+        await send({ text: `${body}\n\n${area.PHONE_TAIL}` });
+        return true;
+      }
       await touch(lead.status);
       await send(faq.answerMessage(body, { source: 'dm', offer: lead.status === 'offer' }));
+      return true;
+    }
+    if (nudge && !payload) {
+      await save({ nudged: (answers.nudged || 0) + 1, ...(wanted ? { service: wanted.title } : {}) }, 'phone');
+      await send({ text: area.PHONE_NUDGE });
       return true;
     }
     if (lead.status === 'done') return false;
