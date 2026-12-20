@@ -5,7 +5,7 @@
 export const KNOW_Q = 'היי 👋 תודה שכתבתם! כאן העוזר של שלומי חן.\n\nלפני הכול, אתם כבר מכירים את שלומי ואת השיטה שלו?';
 export const KNOW_Q_COMMENT = `${KNOW_Q}\nכתבו לי כאן "כן" או "עוד לא" 🙂`;
 export const KNOW_YES = { title: 'כן, מכירים', payload: 'KNOW_YES' };
-export const KNOW_NO = { title: 'עוד לא', payload: 'KNOW_NO' };
+export const KNOW_NO = { title: 'עוד לא, ספרו לי', payload: 'KNOW_NO' };
 export const KNOWN_TEXT = 'כיף לשמוע 🙂';
 export const ABOUT = 'אז בקצרה 🙂 שלומי חן, "מוביל ילדים להצלחה", מלווה ילדים ונוער בגילאי 5–18 כבר שש שנים, בשיטת MBTM שהוא פיתח: תנועה, רגש והרגלים טובים בבית, יחד עם ההורים. יותר מ-990 משפחות כבר עברו איתו את הדרך 💪\nמתאמנים בנתניה ובאור עקיבא, ויש ליווי אונליין בכל הארץ.\n\nאפשר להכיר אותו באתר ובכתבות עליו בטלוויזיה 👇';
 export const ABOUT_LINKS = [
@@ -39,15 +39,32 @@ export const SERVICES = [
     text: `קבוצות קטנות של ילדים באותו גיל, ${SCHEDULE_SHORT}. כל אימון שעה. מתאים לילדים שנהנים מחברים ומאווירה 🤸` },
   { key: 'courses', title: 'קורסים וסדנאות', re: /קורס|סדנ|מדריך/ },
 ];
-export const MENU_TEXT = 'מה אתם מחפשים? 🙂';
+export const MENU_TEXT = 'במה שלומי יכול לעזור לכם? בחרו את מה שהכי מתאים 👇';
+export const MENU_MORE = 'ויש גם:';
 export const PHONE_ASK = 'רוצים ששלומי יחזור אליכם עם כל הפרטים? השאירו כאן מספר טלפון, ואם תרצו גם שם וגיל של הילד/ה 🙂';
 
-export function menuMessage(prefix = '') {
+// הודעה עם כפתורים אחד מתחת לשני, כמו בבוטים בוואטסאפ (עד 3 כפתורים בהודעה)
+export function buttons(text, items) {
   return {
-    text: prefix ? `${prefix} ${MENU_TEXT}` : MENU_TEXT,
-    quick_replies: [...SERVICES.map((x) => ({ content_type: 'text', title: x.title, payload: `SERVICE:${x.key}` })),
-      { content_type: 'text', title: 'יש לי שאלה', payload: 'ASK' }],
+    attachment: {
+      type: 'template',
+      payload: {
+        template_type: 'button',
+        text: text.slice(0, 640),
+        buttons: items.map(([title, payload]) => ({ type: 'postback', title: title.slice(0, 20), payload })),
+      },
+    },
   };
+}
+
+// התפריט בשתי הודעות: שלושה אימונים, ואחר כך אונליין, קורסים ושאלה
+export function menuMessages(prefix = '') {
+  const by = (k) => SERVICES.find((x) => x.key === k);
+  const item = (k) => [by(k).title, `SERVICE:${k}`];
+  return [
+    buttons(prefix ? `${prefix} ${MENU_TEXT}` : MENU_TEXT, [item('personal'), item('emotional'), item('group')]),
+    buttons(MENU_MORE, [item('close'), item('courses'), ['יש לי שאלה', 'ASK']]),
+  ];
 }
 
 // כפתור, או מילה מוכרת בטקסט ("אימון אישי לבת שלי")

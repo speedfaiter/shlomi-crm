@@ -28,9 +28,9 @@ export const TOPICS = [
     text: 'יש גם קבוצות קטנות וגם אימון אישי אחד על אחד. קבוצה מתאימה למי שנהנה מחברים, ואישי למי שצריך התאמה מדויקת.' },
 ];
 
-const OFFER_DM = 'רוצים לשמוע על המסלולים של שלומי? בלי שום התחייבות 🙂';
-const OFFER_COMMENT = 'רוצים לשמוע על המסלולים של שלומי? כתבו לי כאן "כן" 🙂';
-export const YES_TITLE = 'כן, אשמח';
+const OFFER_DM = 'אם תרצו, אספר לכם בקצרה איך שלומי מלווה ילדים ומשפחות 🙂';
+const OFFER_COMMENT = 'אם תרצו, אספר לכם בקצרה איך שלומי מלווה ילדים ומשפחות. כתבו לי כאן "כן" 🙂';
+export const YES_TITLE = 'כן, ספרו לי';
 export const YES_PAYLOAD = 'START_FLOW';
 export const ASK_TITLE = 'יש לי שאלה';
 export const ASK_PAYLOAD = 'ASK';
@@ -86,7 +86,19 @@ export function answerText(text) {
 export function answerMessage(body, { source, offer }) {
   if (!offer) return { text: body };
   if (source === 'comment') return { text: `${body}\n\n${OFFER_COMMENT}` };
-  return { text: `${body}\n\n${OFFER_DM}`, quick_replies: [{ content_type: 'text', title: YES_TITLE, payload: YES_PAYLOAD }] };
+  return {
+    attachment: {
+      type: 'template',
+      payload: {
+        template_type: 'button',
+        text: `${body}\n\n${OFFER_DM}`.slice(0, 640),
+        buttons: [
+          { type: 'postback', title: YES_TITLE, payload: YES_PAYLOAD },
+          { type: 'postback', title: 'יש לי עוד שאלה', payload: ASK_PAYLOAD },
+        ],
+      },
+    },
+  };
 }
 
 // מילים שמופיעות גם בשיחה רגילה ("איזה אימון מהמם"). לבדן הן לא סיבה לפתוח שאלון

@@ -113,7 +113,14 @@ async function handleEvents(payload, env) {
 
     for (const m of entry.messaging || []) {
       if (m.postback?.payload) {
-        await handleGate(env, s, m.sender.id, m.postback.payload).catch((e) => console.error('gate', e.message));
+        const pb = m.postback.payload;
+        if (/^(GATE|FOLLOWED):/.test(pb)) {
+          await handleGate(env, s, m.sender.id, pb).catch((e) => console.error('gate', e.message));
+        } else {
+          // לחיצה על כפתור בתפריט: כמו תשובה בכפתור מהיר
+          await continueFlow(env, s, m.sender.id, { mid: m.postback.mid || `pb:${m.sender.id}:${m.timestamp}`, text: m.postback.title || '', quick_reply: { payload: pb } }, 'dm', rules)
+            .catch((e) => console.error('postback', e.message));
+        }
         continue;
       }
       const msg = m.message;
@@ -227,10 +234,8 @@ async function startFlow(env, s, e) {
       const pub = pickVariant(e.rule.public_reply);
       if (pub) await meta.replyPublicly(env, s.token, e.event_id, fillTemplate(pub, { username: e.username })).catch(() => {});
     } else {
-      await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id, {
-        text: flow.KNOW_Q,
-        quick_replies: [flow.KNOW_YES, flow.KNOW_NO].map((o) => ({ content_type: 'text', ...o })),
-      });
+      await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id,
+        flow.buttons(flow.KNOW_Q, [flow.KNOW_YES, flow.KNOW_NO].map((o) => [o.title, o.payload])));
     }
     await env.DB.prepare(
       `INSERT INTO leads (user_id, username, source, step, answers, status, created_at, updated_at)
@@ -291,7 +296,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       await touch('menu');
       // מכירים: ישר למסלולים
       if (payload === flow.KNOW_YES.payload || (!payload && faq.isYes(text))) {
-        await send(flow.menuMessage(flow.KNOWN_TEXT));
+        for (const m of flow.menuMessages(flow.KNOWN_TEXT)) await send(m);
         return true;
       }
       // לא מכירים (או כל תשובה אחרת): רקע על שלומי, אתר וכתבות, ואז ההצעה
@@ -300,7 +305,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       } catch (e) {
         await send({ text: `${flow.ABOUT}\n${flow.ABOUT_LINKS.map((b) => `${b.title}: ${b.url}`).join('\n')}` });
       }
-      await send(flow.menuMessage());
+      for (const m of flow.menuMessages()) await send(m);
       return true;
     }
     if (payload === faq.ASK_PAYLOAD) {
@@ -310,7 +315,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
     }
     if (payload === faq.YES_PAYLOAD || (lead.status === 'offer' && faq.isYes(text) && !question)) {
       await touch('menu');
-      await send(flow.menuMessage());
+      for (const m of flow.menuMessages()) await send(m);
       return true;
     }
     if (lead.status === 'menu') {

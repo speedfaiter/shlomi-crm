@@ -45,12 +45,13 @@ function setup() {
     await Promise.all(jobs);
     return sent.slice(before).map((m) => m.text || m.attachment.payload.text).join('\n###\n');
   }
+  const postback = (payload, title = '') => post({ messaging: [{ sender: { id: 'u1' }, timestamp: ++n, postback: { mid: `pb${n}`, payload, title } }] });
   const dm = (text, payload, mid = `m${++n}`) => post({ messaging: [{ sender: { id: 'u1' }, message: { mid, text, ...(payload ? { quick_reply: { payload } } : {}) } }] });
   const comment = (text) => post({ changes: [{ field: 'comments', value: { id: `c${++n}`, text, from: { id: 'u1', username: 'dana' }, media: { id: 'r' } } }] });
   const lead = () => sql.prepare('SELECT * FROM leads').get();
   // השאלון כבר לא נפתח מהתפריט, אבל הקוד שלו נשאר. כך מגיעים אליו בבדיקות
   const begin = async () => { sql.exec("UPDATE leads SET status = 'active', step = 0"); return 'מה השם של הילד'; };
-  return { dm, comment, lead, sent, begin };
+  return { dm, comment, lead, sent, begin, postback };
 }
 
 test('a question gets its answer and not the questionnaire', async () => {
@@ -60,7 +61,7 @@ test('a question gets its answer and not the questionnaire', async () => {
   assert.doesNotMatch(out, /שם של הילד/);
   assert.equal(lead().status, 'offer');
   assert.match(await dm('ומאיזה גיל?'), /מגיל 5 עד 18/);
-  assert.match(await dm('כן'), /מה אתם מחפשים/);
+  assert.match(await dm('כן'), /במה שלומי יכול לעזור/);
   assert.equal(lead().status, 'menu');
 });
 
@@ -108,11 +109,11 @@ test('first contact asks if they know Shlomi; "not yet" gets background, site an
   const out = await dm('פרטים');
   assert.match(out, /העוזר של שלומי חן[\s\S]*מכירים את שלומי/);
   assert.doesNotMatch(out, /₪|תשלום|מה השם/);
-  assert.deepEqual(sent.at(-1).quick_replies.map((q) => q.title), ['כן, מכירים', 'עוד לא']);
+  assert.deepEqual(sent.at(-1).attachment.payload.buttons.map((q) => q.title), ['כן, מכירים', 'עוד לא, ספרו לי']);
   assert.equal(lead().status, 'know');
   const about = await dm('עוד לא', 'KNOW_NO');
-  assert.match(about, /990 משפחות[\s\S]*בטלוויזיה[\s\S]*מה אתם מחפשים/);
-  const buttons = sent.at(-2).attachment.payload.buttons.map((b) => b.url);
+  assert.match(about, /990 משפחות[\s\S]*בטלוויזיה[\s\S]*במה שלומי יכול לעזור/);
+  const buttons = sent.at(-3).attachment.payload.buttons.map((b) => b.url);
   assert.ok(buttons.includes('https://shlomichen.com/'));
   assert.ok(buttons.some((u) => u.includes('youtube.com')));
   assert.equal(lead().status, 'menu');
@@ -123,9 +124,9 @@ test('"yes, we know him" goes straight to the services', async () => {
   const { sent } = setup2 = setup();
   await setup2.dm('פרטים');
   const out = await setup2.dm('כן מכירה');
-  assert.match(out, /כיף לשמוע 🙂 מה אתם מחפשים/); assert.doesNotMatch(out, /990/);
-  assert.deepEqual(sent.at(-1).quick_replies.map((q) => q.title),
-    ['ליווי אונליין 90 יום', 'אימון אישי רגשי', 'אימון אישי', 'אימון בקבוצה', 'קורסים וסדנאות', 'יש לי שאלה']);
+  assert.match(out, /כיף לשמוע 🙂 במה שלומי יכול לעזור/); assert.doesNotMatch(out, /990/);
+  assert.deepEqual([...sent.at(-2).attachment.payload.buttons, ...sent.at(-1).attachment.payload.buttons].map((q) => q.title),
+    ['אימון אישי', 'אימון אישי רגשי', 'אימון בקבוצה', 'ליווי אונליין 90 יום', 'קורסים וסדנאות', 'יש לי שאלה']);
   const c = setup();
   const pr = await c.comment('אשמח לפרטים על אימונים');
   assert.match(pr, /מכירים את שלומי[\s\S]*"עוד לא"/); assert.doesNotMatch(pr, /₪|מה השם/);
@@ -231,4 +232,18 @@ test('each service: a short explanation, then a phone request, never payment', a
   const u = setup();
   await u.dm('פרטים'); await u.dm('כן מכירים');
   assert.match(await u.dm('אימון אישי רגשי'), /התפרצויות/);
+});
+
+test('buttons arrive as postbacks: know, menu, service, and the offer after an answer', async () => {
+  const { dm, postback, lead, sent } = setup();
+  await dm('פרטים');
+  assert.match(await postback('KNOW_YES', 'כן, מכירים'), /במה שלומי יכול לעזור/);
+  assert.match(await postback('SERVICE:emotional', 'אימון אישי רגשי'), /התפרצויות[\s\S]*מספר טלפון/);
+  assert.equal(JSON.parse(lead().answers).service, 'אימון אישי רגשי');
+  const t = setup();
+  const out = await t.dm('איפה אתם נמצאים?');
+  assert.match(out, /נתניה[\s\S]*אספר לכם בקצרה/);
+  assert.deepEqual(t.sent.at(-1).attachment.payload.buttons.map((b) => b.title), ['כן, ספרו לי', 'יש לי עוד שאלה']);
+  assert.match(await t.postback('START_FLOW', 'כן, ספרו לי'), /במה שלומי יכול לעזור/);
+  assert.match(await t.postback('ASK', 'יש לי שאלה'), /כתבו לי את השאלה/);
 });
