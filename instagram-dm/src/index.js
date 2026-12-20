@@ -129,7 +129,11 @@ async function handleEvents(payload, env) {
       if (m.sender?.id === s.ig_user_id) continue;
       const source = msg.reply_to?.story ? 'story' : 'dm';
       if (await continueFlow(env, s, m.sender.id, msg, source, rules)) continue;
-      const rule = findRule(rules, source, null, msg.text);
+      let rule = findRule(rules, source, null, msg.text);
+      // שאלה מוכרת בלי מילת מפתח ("באיזה ערים?"): מטפלים בה כמו בחוק של הפניות לפרטים
+      if (!rule && faq.isQuestion(msg.text) && (faq.answerText(msg.text) || faq.asksLocation(msg.text))) {
+        rule = rules.find((r) => r.flow && (r.source || 'comment') === source) || null;
+      }
       if (rule?.flow) {
         await routeFlow(env, s, { event_id: msg.mid, source, rule, user_id: m.sender.id, username: '', text: msg.text });
         continue;
