@@ -385,6 +385,8 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   };
   const afterAge = async (extra) => {
     const kind = extra.area_class || answers.area_class || 'unknown';
+    const years = area.ageNumber(extra.age || answers.age || '');
+    if (years && years < area.PERSONAL_MIN_AGE) return sendOnline(area.YOUNG_PREFIX, extra);
     if (kind === 'far') return sendOnline(area.FAR_PREFIX, extra);
     await save(extra, 'branch');
     const b = area.BRANCHES;
@@ -394,6 +396,12 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   };
   // סוג אימון (קבוצתי או אישי), אחרי שיודעים איזה סניף
   const applyKind = async (kind, branchKey) => {
+    const years = area.ageNumber(answers.age || '');
+    if (kind === 'group' && years && years < area.GROUP_MIN_AGE) {
+      await save({ branch_key: branchKey, service: 'אימון אישי (צעיר לקבוצה)' }, 'phone');
+      await send({ text: area.NOT_GROUP_TEXT });
+      return;
+    }
     if (kind === 'personal') {
       await save({ service: 'אימון אישי' }, 'phone');
       await send({ text: area.PERSONAL_TEXT });
@@ -464,22 +472,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   }
   if (lead.status === 'kind' && payload !== faq.ASK_PAYLOAD && !(question && body)) {
     const kind = area.pickKind(text, payload);
-    if (kind === 'personal') {
-      await save({ service: 'אימון אישי' }, 'phone');
-      await send({ text: area.PERSONAL_TEXT });
-      return true;
-    }
-    if (kind === 'group') {
-      const g = answers.gender || area.findGender(answers.area || '') || area.findGender(answers.age || '');
-      if (g) {
-        await save({ service: 'אימון בקבוצה', gender: g }, 'phone');
-        await send({ text: `${area.groupText(answers.branch_key, g)}\n\n${area.BRANCH_PHONE}` });
-      } else {
-        await save({ service: 'אימון בקבוצה' }, 'gender');
-        await send(flow.buttons(area.GENDER_Q, [['בן', 'GENDER:boy'], ['בת', 'GENDER:girl']]));
-      }
-      return true;
-    }
+    if (kind) { await applyKind(kind, answers.branch_key); return true; }
   }
   if (lead.status === 'gender' && payload !== faq.ASK_PAYLOAD) {
     const g = area.findGender(text, payload);

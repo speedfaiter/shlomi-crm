@@ -61,14 +61,14 @@ test('a question gets its answer and not the questionnaire', async () => {
   assert.doesNotMatch(out, /שם של הילד/);
   assert.match(out, /מאיפה אתם בארץ/);
   assert.equal(lead().status, 'area');
-  assert.match(await dm('ומאיזה גיל?'), /מגיל 5 עד 18[\s\S]*מאיפה אתם בארץ/);
+  assert.match(await dm('ומאיזה גיל?'), /בקבוצה מגיל 8[\s\S]*מאיפה אתם בארץ/);
   assert.match(await dm('קדימה'), /בן\/בת כמה/);
 });
 
 test('several questions in one message', async () => {
   const { dm } = setup();
   const out = await dm('כמה אימונים יש, מאיזה גיל ומה צריך להביא?');
-  assert.match(out, /אור עקיבא: שני ורביעי/); assert.match(out, /5 עד 18/); assert.match(out, /מגבת/);
+  assert.match(out, /אור עקיבא: שני ורביעי/); assert.match(out, /מגיל 8/); assert.match(out, /מגבת/);
 });
 
 test('a question in the middle of the questionnaire is not saved as an answer', async () => {
@@ -288,7 +288,7 @@ test('replies "1", "2" or "3" to the gift message get no answer from the bot', a
   assert.equal(await b.dm('1'), '');
   const c = setup();
   await c.dm('איפה אתם?'); await c.dm('קדימה');
-  assert.match(await c.dm('3'), /איפה הכי קרוב/); // תשובה לשאלת הגיל
+  assert.match(await c.dm('3'), /ליווי האונליין/); // תשובה לשאלת הגיל (מתחת לגיל 6: אונליין)
 });
 
 test('the area or the age already in the message are not asked again', async () => {
@@ -302,7 +302,7 @@ test('the area or the age already in the message are not asked again', async () 
   assert.match(await b.postback('KIND:group', 'אימון בקבוצה'), /לבנים יש לנו אימונים בנתניה[\s\S]*17:00 עד 18:00/); // בן: לא שואלים שוב
   assert.equal(JSON.parse(b.lead().answers).age, '8');
   const d = setup();
-  assert.match(await d.dm('יש אימון לילד'), /בשמחה 🙂 האימונים[\s\S]*מאיפה אתם בארץ/);
+  assert.match(await d.dm('יש אימון לילד'), /בשמחה 🙂 יש אימונים[\s\S]*מאיפה אתם בארץ/);
   const c = setup();
   await c.dm('פרטים'); await c.dm('כן מכירים');
   assert.match(await c.postback('SERVICE:close', 'ליווי אונליין 90 יום'), /תהליך ה-90 יום/);
@@ -437,4 +437,20 @@ test('the choice buttons work as postbacks', async () => {
   await t.dm('פרטים'); await t.postback('KNOW_NO', 'עוד לא, ספרו לי');
   assert.match(await t.postback('PICK:group', 'אימון קבוצתי'), /מאיפה אתם בארץ/);
   assert.equal(JSON.parse(t.lead().answers).kind, 'group');
+});
+
+test('ages: group from 8, personal from 6, younger -> online', async () => {
+  const a = setup();
+  await a.dm('פרטים'); await a.dm('כן מכירים'); await a.postback('PICK:group', 'אימון קבוצתי');
+  await a.dm('קדימה'); await a.dm('7');
+  assert.match(await a.postback('BRANCH:ntn', 'נתניה'), /הקבוצות הן מגיל 8[\s\S]*טלפון/);
+  const b = setup();
+  await b.dm('פרטים'); await b.dm('כן מכירים'); await b.postback('PICK:personal', 'אימון אישי');
+  await b.dm('נתניה');
+  assert.match(await b.dm('4'), /ליווי האונליין[\s\S]*90 יום/);
+  const c = setup();
+  await c.dm('פרטים'); await c.dm('כן מכירים'); await c.postback('PICK:group', 'אימון קבוצתי');
+  await c.dm('נתניה'); await c.dm('9');
+  assert.match(await c.postback('BRANCH:ntn', 'נתניה'), /בבן או בבת/);
+  assert.match(await setup().dm('מאיזה גיל אפשר להתחיל?'), /בקבוצה מגיל 8[\s\S]*מגיל 6/);
 });

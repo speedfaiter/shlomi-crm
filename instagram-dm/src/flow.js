@@ -41,7 +41,7 @@ export function pickChoice(text, payload) {
   return PICKS.find((p) => p.re.test(text || ''))?.key || null;
 }
 // קצר: שני משפטים ושני קישורים, ובאותה הודעה שאלה אחת שממשיכה את השיחה
-export const ABOUT = 'שלומי חן, "מוביל ילדים להצלחה", מלווה ילדים ונוער בגילאי 5–18 בשיטת MBTM: תנועה, רגש והרגלים טובים בבית. יותר מ-990 משפחות כבר עברו איתו את הדרך 💪';
+export const ABOUT = 'שלומי חן, "מוביל ילדים להצלחה", מלווה ילדים ונוער בשיטת MBTM: תנועה, רגש והרגלים טובים בבית. יותר מ-990 משפחות כבר עברו איתו את הדרך 💪';
 // תמונה של שלומי, מהשרת של הבוט עצמו (src/photo.js), נשלחת לפני הרקע
 export const ABOUT_IMAGE = 'https://instagram-dm.shlomichen.workers.dev/shlomi.jpg';
 export const INVITE_DM = 'רוצים לספר לי קצת על הילד/ה, כדי שנבין במה אפשר לעזור? בלי שום התחייבות 🙂';
