@@ -423,3 +423,11 @@ test("Shlomi's prepared answers: general questions get his answer, then the next
   }
   assert.doesNotMatch(await setup().dm('כמה זמן התהליך?'), /כל אימון נמשך שעה/);
 });
+
+test('the photo of Shlomi is served as a JPEG', async () => {
+  const worker = (await import('../src/index.js')).default;
+  const res = await worker.fetch(new Request('https://x.dev/shlomi.jpg'), {}, {});
+  assert.equal(res.headers.get('Content-Type'), 'image/jpeg');
+  const b = new Uint8Array(await res.arrayBuffer());
+  assert.equal(b[0], 0xff); assert.equal(b[1], 0xd8);
+});

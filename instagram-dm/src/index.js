@@ -1,4 +1,5 @@
 import { findRule, fillTemplate, pickVariant, normalize } from './match.js';
+import { SHLOMI_JPG } from './photo.js';
 import * as meta from './meta.js';
 import { adminPage } from './admin.js';
 import { privacyPage, deletionPage } from './pages.js';
@@ -21,6 +22,10 @@ export default {
 
     if (path === '/webhook' && request.method === 'GET') return verifyWebhook(url, env);
     if (path === '/webhook' && request.method === 'POST') return receiveWebhook(request, env, ctx);
+    if (path === '/shlomi.jpg') {
+      const bytes = Uint8Array.from(atob(SHLOMI_JPG), (c) => c.charCodeAt(0));
+      return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' } });
+    }
     if (path === '/privacy') return html(privacyPage(env));
     if (path === '/data-deletion') return html(deletionPage(env));
     if (path === '/callback') return oauthCallback(url, env);

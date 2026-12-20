@@ -37,8 +37,8 @@ export function pickChoice(text, payload) {
 }
 // קצר: שני משפטים ושני קישורים, ובאותה הודעה שאלה אחת שממשיכה את השיחה
 export const ABOUT = 'שלומי חן, "מוביל ילדים להצלחה", מלווה ילדים ונוער בגילאי 5–18 בשיטת MBTM: תנועה, רגש והרגלים טובים בבית. יותר מ-990 משפחות כבר עברו איתו את הדרך 💪';
-// תמונה של שלומי (מהאתר) שנשלחת לפני הרקע, בלי קישורים שמוציאים מהשיחה
-export const ABOUT_IMAGE = 'https://shlomichen.com/assets/shlomi-hero.png';
+// תמונה של שלומי, מהשרת של הבוט עצמו (src/photo.js), נשלחת לפני הרקע
+export const ABOUT_IMAGE = 'https://instagram-dm.shlomichen.workers.dev/shlomi.jpg';
 export const INVITE_DM = 'רוצים לספר לי קצת על הילד/ה, כדי שנבין במה אפשר לעזור? בלי שום התחייבות 🙂';
 export const INVITE_COMMENT = 'רוצים לספר לי קצת על הילד/ה, כדי שנבין במה אפשר לעזור? כתבו לי כאן "כן", או פשוט שאלו כל שאלה. בלי שום התחייבות 🙂';
 export const INTRO = 'תודה! 🙏 כמה שאלות קצרות, כדי ששלומי יבין איך הכי נכון לעזור.';
