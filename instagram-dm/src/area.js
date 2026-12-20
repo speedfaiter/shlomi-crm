@@ -52,6 +52,30 @@ export function findAge(text) {
 export const VIDEO_ASK = 'מעולה! 🙏 כדי ששלומי יתאם איתכם את שיחת הווידאו, השאירו כאן מספר טלפון.';
 export const PHONE_NUDGE = 'מעולה! 🙂 כדי ששלומי יחזור אליכם לתיאום, השאירו כאן מספר טלפון.';
 export const PHONE_TAIL = 'וכדי ששלומי יחזור אליכם, השאירו כאן מספר טלפון 🙂';
+// אחרי בחירת סניף: קבוצה או אישי, ובקבוצה בן או בת, ורק אז השעה שמתאימה להם
+export const KIND_Q = 'מעולה! 🙂 מה מתאים לכם יותר?';
+export const GENDER_Q = 'ומדובר בבן או בבת?';
+const GROUP_HOURS = { ntn: { girl: '16:00 עד 17:00', boy: '17:00 עד 18:00' } };
+export function groupText(branch, gender) {
+  const who = gender === 'girl' ? 'לבנות' : 'לבנים';
+  if (branch === 'ntn') return `יופי! 🙂 ${who} יש לנו אימונים בנתניה בימי שלישי וחמישי, ${GROUP_HOURS.ntn[gender]}.`;
+  return `יופי! 🙂 באור עקיבא מתאמנים בימי שני ורביעי. את השעה של הקבוצה ${who} שלומי נותן בתיאום.`;
+}
+export const PERSONAL_TEXT = 'אימון אישי הוא אחד על אחד עם שלומי, והתוכנית נבנית בדיוק לילד/ה 💪\nכדי ששלומי יחזור אליכם עם פרטים מדויקים, בואו נתאם שיחת היכרות טלפונית קצרה. השאירו כאן מספר טלפון 🙂';
+export function pickKind(text, payload) {
+  if (payload?.startsWith('KIND:')) return payload.slice(5);
+  const t = normalize(text);
+  if (/קבוצ/.test(t)) return 'group';
+  if (/אישי|אחד על אחד|פרטי/.test(t)) return 'personal';
+  return null;
+}
+export function findGender(text, payload) {
+  if (payload?.startsWith('GENDER:')) return payload.slice(7);
+  const t = ` ${normalize(text)} `;
+  if (/ (בת|בנות|ילדה|נערה|הבת|לבת|בתי) /.test(t)) return 'girl';
+  if (/ (בן|בנים|ילד|נער|הבן|לבן|בני) /.test(t)) return 'boy';
+  return null;
+}
 export const BRANCH_PHONE = 'רוצים ששלומי יחזור אליכם לתיאום? השאירו כאן מספר טלפון 🙂';
 
 export function pickBranch(text, payload) {

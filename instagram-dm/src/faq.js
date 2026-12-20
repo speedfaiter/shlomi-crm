@@ -3,7 +3,7 @@
 import { normalize, matches, keywords } from './match.js';
 
 // ימים ושעות, כפי ששלומי מסר (דצמבר 2026). משתנה? מעדכנים רק כאן
-const SCHEDULE = 'ימי האימונים תלויים במקום:\n📍 נתניה: שלישי וחמישי. בנות 16:00 עד 17:00, בנים 17:00 עד 18:00\n📍 אור עקיבא: שני ורביעי\nאימון אישי? את השעה קובעים בנפרד.';
+const SCHEDULE = 'ימי האימונים תלויים במקום:\n📍 נתניה: שלישי וחמישי. בנות 16:00 עד 17:00, בנים 17:00 עד 18:00\n📍 אור עקיבא: שני ורביעי';
 
 export const TOPICS = [
   // שאלו על נתניה: רק השכונה. הכתובת המלאה נשלחת אחרי ההרשמה והתשלום
@@ -122,6 +122,8 @@ export function answerMessage(body, { source, offer }) {
 
 // מילים שמופיעות גם בשיחה רגילה ("איזה אימון מהמם"). לבדן הן לא סיבה לפתוח שאלון
 const WEAK = new Set(['איפה', 'נמצאים', 'מיקום', 'כתובת', 'סניף', 'נתניה', 'אור עקיבא', 'אימון', 'אימונים', 'עולה', 'אונליין', 'ליווי', 'הכרות', 'היכרות']);
+export const GREET_ONLY = /^(שלום|היי|הי|הלו|אהלן|בוקר טוב|ערב טוב|צהריים טובים|שלום שלום|hi|hello|hey) *$/;
+export const INTEREST = /(מחפש|מחפשת|מחפשים|מעוניינ|רוצה|רוצים|צריך|צריכה|צריכים|אשמח ל)\S* .*(מאמן|מאמנת|אימון|אימונים|חוג|ליווי|כושר|פעילות)|מאמן (כושר|לילד|לילדה|לבן|לבת|אישי)/;
 const JOIN = /להירשם|להרשם|להצטרף|לתאם|לקבוע|להתחיל/;
 const INTENT = /(^| )(רוצה|רוצים|אשמח|נשמח|מעוניינ\S*|מעוניין|מחפש\S*|צריך|צריכה|להירשם|להרשם|להצטרף|לתאם|להתחיל|אפשר|בבקשה)( |$)/;
 
@@ -129,11 +131,15 @@ const INTENT = /(^| )(רוצה|רוצים|אשמח|נשמח|מעוניינ\S*|מ
 export function decide(text, ruleKeyword) {
   const question = isQuestion(text);
   if (isSensitive(text)) return { action: 'sensitive' };
+  // "שלום" / "היי" לבד: פותחים שיחה
+  if (GREET_ONLY.test(strip(text) + ' ')) return { action: 'flow' };
   const body = answerText(text);
   const hit = keywords(ruleKeyword).filter((k) => matches(text, k));
   const onlyKeyword = hit.some((k) => normalize(k) === normalize(text));
   const strong = hit.some((k) => !WEAK.has(normalize(k)));
   if (body && (question || onlyKeyword)) return { action: 'answer', body };
+  // "מחפשת מאמן לילד שלי" (בלי שאלה שיש לה תשובה): פותחים שיחה
+  if (INTEREST.test(strip(text))) return { action: 'flow' };
   const t = strip(text);
   if (onlyKeyword || strong || JOIN.test(t) || (INTENT.test(t) && !question)) return { action: 'flow' };
   return { action: question ? 'human' : 'ignore' };

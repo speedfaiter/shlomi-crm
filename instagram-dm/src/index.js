@@ -1,4 +1,4 @@
-import { findRule, fillTemplate, pickVariant } from './match.js';
+import { findRule, fillTemplate, pickVariant, normalize } from './match.js';
 import * as meta from './meta.js';
 import { adminPage } from './admin.js';
 import { privacyPage, deletionPage } from './pages.js';
@@ -131,7 +131,8 @@ async function handleEvents(payload, env) {
       if (await continueFlow(env, s, m.sender.id, msg, source, rules)) continue;
       let rule = findRule(rules, source, null, msg.text);
       // שאלה מוכרת בלי מילת מפתח ("באיזה ערים?"): מטפלים בה כמו בחוק של הפניות לפרטים
-      if (!rule && ((faq.isQuestion(msg.text) && (faq.answerText(msg.text) || faq.asksLocation(msg.text))) || faq.isSensitive(msg.text))) {
+      if (!rule && ((faq.isQuestion(msg.text) && (faq.answerText(msg.text) || faq.asksLocation(msg.text))) || faq.isSensitive(msg.text)
+        || faq.GREET_ONLY.test(`${normalize(msg.text)} `) || faq.INTEREST.test(normalize(msg.text)))) {
         rule = rules.find((r) => r.flow && (r.source || 'comment') === source) || null;
       }
       if (rule?.flow) {
@@ -363,9 +364,41 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   if (lead.status === 'branch' && payload !== faq.ASK_PAYLOAD) {
     const key = area.pickBranch(text, payload);
     if (key === 'online') { await sendOnline('', {}); return true; }
+    if (key === 'hadera') {
+      await save({ branch: area.BRANCHES.hadera.title }, 'phone');
+      await send({ text: `${area.BRANCHES.hadera.text}\n\n${area.BRANCH_PHONE}` });
+      return true;
+    }
     if (key && area.BRANCHES[key]) {
-      await save({ branch: area.BRANCHES[key].title }, 'phone');
-      await send({ text: `${area.BRANCHES[key].text}\n\n${area.BRANCH_PHONE}` });
+      await save({ branch: area.BRANCHES[key].title, branch_key: key }, 'kind');
+      await send(flow.buttons(area.KIND_Q, [['אימון בקבוצה', 'KIND:group'], ['אימון אישי', 'KIND:personal']]));
+      return true;
+    }
+  }
+  if (lead.status === 'kind' && payload !== faq.ASK_PAYLOAD && !(question && body)) {
+    const kind = area.pickKind(text, payload);
+    if (kind === 'personal') {
+      await save({ service: 'אימון אישי' }, 'phone');
+      await send({ text: area.PERSONAL_TEXT });
+      return true;
+    }
+    if (kind === 'group') {
+      const g = answers.gender || area.findGender(answers.area || '') || area.findGender(answers.age || '');
+      if (g) {
+        await save({ service: 'אימון בקבוצה', gender: g }, 'phone');
+        await send({ text: `${area.groupText(answers.branch_key, g)}\n\n${area.BRANCH_PHONE}` });
+      } else {
+        await save({ service: 'אימון בקבוצה' }, 'gender');
+        await send(flow.buttons(area.GENDER_Q, [['בן', 'GENDER:boy'], ['בת', 'GENDER:girl']]));
+      }
+      return true;
+    }
+  }
+  if (lead.status === 'gender' && payload !== faq.ASK_PAYLOAD) {
+    const g = area.findGender(text, payload);
+    if (g) {
+      await save({ gender: g }, 'phone');
+      await send({ text: `${area.groupText(answers.branch_key, g)}\n\n${area.BRANCH_PHONE}` });
       return true;
     }
   }
