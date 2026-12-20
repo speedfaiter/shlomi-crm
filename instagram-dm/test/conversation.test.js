@@ -248,7 +248,7 @@ test('"where are you?" asks where they live and the age, then branches or online
   assert.match(await near.postback('BRANCH:ntn', 'נתניה'), /מה מתאים לכם יותר/);
   assert.match(await near.postback('KIND:group', 'אימון בקבוצה'), /בבן או בבת/);
   const hours = await near.postback('GENDER:girl', 'בת');
-  assert.match(hours, /לבנות יש לנו אימונים בנתניה בימי שלישי וחמישי, 16:00 עד 17:00[\s\S]*מספר טלפון/);
+  assert.match(hours, /לבנות יש לנו קבוצות קטנות בנתניה[\s\S]*שלישי וחמישי, 16:00 עד 17:00[\s\S]*ביטחון עצמי[\s\S]*מספר טלפון/);
   assert.doesNotMatch(hours, /בנים|אישי/);
   const a = JSON.parse(near.lead().answers);
   assert.equal(a.area, 'פרדס חנה'); assert.equal(a.age, '8'); assert.equal(a.branch, 'נתניה');
@@ -299,7 +299,7 @@ test('the area or the age already in the message are not asked again', async () 
   await b.dm('איפה אתם?');
   assert.match(await b.dm('מקדימה, הבן שלי בן 8'), /איפה הכי קרוב לכם/);
   await b.postback('BRANCH:ntn', 'נתניה');
-  assert.match(await b.postback('KIND:group', 'אימון בקבוצה'), /לבנים יש לנו אימונים בנתניה[\s\S]*17:00 עד 18:00/); // בן: לא שואלים שוב
+  assert.match(await b.postback('KIND:group', 'אימון בקבוצה'), /לבנים יש לנו קבוצות קטנות בנתניה[\s\S]*17:00 עד 18:00/); // בן: לא שואלים שוב
   assert.equal(JSON.parse(b.lead().answers).age, '8');
   const d = setup();
   assert.match(await d.dm('יש אימון לילד'), /בשמחה 🙂 יש אימונים[\s\S]*מאיפה אתם בארץ/);
@@ -319,7 +319,7 @@ test('asked for a phone, wrote something else: a gentle reminder, at most twice'
   await dm('איפה אתם מאמנים'); await dm('נתניה'); await dm('10');
   assert.match(await dm('אור עקיבא'), /מה מתאים לכם יותר/);
   assert.match(await dm('קבוצה'), /בבן או בבת/);
-  assert.match(await dm('בן'), /באור עקיבא מתאמנים בימי שני ורביעי[\s\S]*לבנים[\s\S]*מספר טלפון/);
+  assert.match(await dm('בן'), /לבנים[\s\S]*באור עקיבא[\s\S]*שני ורביעי[\s\S]*מספר טלפון/);
   assert.match(await dm('מה זה קבוצות אישיים תסביר לי'), /קבוצות קטנות[\s\S]*השאירו כאן מספר טלפון/);
   assert.match(await dm('אני רוצה קבוצה'), /מעולה! 🙂 כדי ששלומי יחזור אליכם/);
   assert.equal(JSON.parse(lead().answers).service, 'אימון בקבוצה');
@@ -409,7 +409,7 @@ test("Shlomi's prepared answers: general questions get his answer, then the next
     ['כמה זמן לוקח לראות שינוי במשקל?', /לא מבטיח מספרים/],
     ['זה כולל תזונה?', /בלי דיאטות קיצוניות/],
     ['איך זה עובד?', /שיחת היכרות קצרה/],
-    ['מה עושים באימון?', /חימום/],
+    ['מה עושים באימון?', /העצמה וביטחון עצמי/],
     ['אפשר לבוא עם אח?', /אחים מתאמנים יחד/],
     ['כמה ילדים בקבוצה?', /הקבוצות קטנות/],
     ['איך נרשמים?', /מתחילים באימון היכרות/],
@@ -480,4 +480,16 @@ test('"are you training kids" without a question mark gets an answer', async () 
   for (const q of ['שלום אתם מאמנים ילדים', 'אתה מאמן ילדים', 'אתם עובדים עם נוער']) {
     assert.match(await setup().dm(q), /יש אימונים וליווי לילדים ולנוער[\s\S]*מאיפה אתם בארץ/, q);
   }
+});
+
+test('after the phone: thanks and free gifts, not a sale (and nothing extra after a sensitive topic)', async () => {
+  const t = setup();
+  await t.dm('מה המחיר?');
+  const out = await t.dm('0521234567');
+  assert.match(out, /שלומי יחזור אליכם בהקדם[\s\S]*בחינם/);
+  assert.deepEqual(t.sent.at(-1).attachment.payload.buttons.map((b) => b.title), ['מתכונים לילדים', 'מדריך לחם בריא', 'שאלון להורים']);
+  assert.doesNotMatch(out, /₪/);
+  const s2 = setup();
+  await s2.dm('הבת שלי בעודף משקל');
+  assert.doesNotMatch(await s2.dm('0521234567'), /בחינם/);
 });

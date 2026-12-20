@@ -329,7 +329,11 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   if (phone && lead.status !== 'done') {
     await setHandoff(env, userId, lead.username, lead.source, null, phone);
     await touch('waiting');
-    await send({ text: faq.PHONE_THANKS });
+    // במתנה: מתכונים ומדריכים חינם. לא למי ששיתף נושא רגיש
+    const a0 = JSON.parse(lead.answers || '{}');
+    // מי שכתב הודעה אישית או נושא רגיש (note) מקבל רק תודה
+    if (a0.sensitive || a0.note) await send({ text: faq.PHONE_THANKS });
+    else await send(meta.buttonsMessage(`${faq.PHONE_THANKS}\n\n${faq.FREE_TEXT}`, faq.FREE_LINKS));
     return true;
   }
 
