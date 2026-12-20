@@ -14,6 +14,27 @@ export const KNOW_Q_COMMENT = `${KNOW_Q}\nכתבו לי כאן "כן" או "עו
 export const KNOW_YES = { title: 'כן, מכירים', payload: 'KNOW_YES' };
 export const KNOW_NO = { title: 'עוד לא, ספרו לי', payload: 'KNOW_NO' };
 export const KNOWN_TEXT = 'כיף לשמוע 🙂';
+
+// אחרי ההיכרות: מה מעניין אתכם? הודעה אחת עם חמש אפשרויות
+export const PICK_Q = 'מה מעניין אתכם? בחרו 👇';
+export const PICKS = [
+  { key: 'group', title: 'אימון קבוצתי', re: /קבוצ/ },
+  { key: 'personal', title: 'אימון אישי', re: /אימון אישי|אחד על אחד|1 על 1/ },
+  { key: 'close', title: 'ליווי אישי', re: /ליווי|צמוד|אונליין|90/ },
+  { key: 'digital', title: 'תוכניות דיגיטליות', re: /דיגיטל|תוכני/ },
+  { key: 'courses', title: 'קורסים', re: /קורס|סדנ|מדריך/ },
+];
+export function pickMessage(prefix = '') {
+  return {
+    text: prefix ? `${prefix}\n\n${PICK_Q}` : PICK_Q,
+    quick_replies: PICKS.map((p) => ({ content_type: 'text', title: p.title, payload: `PICK:${p.key}` })),
+  };
+}
+export function pickChoice(text, payload) {
+  if (payload?.startsWith('PICK:')) return payload.slice(5);
+  if (payload) return null;
+  return PICKS.find((p) => p.re.test(text || ''))?.key || null;
+}
 // קצר: שני משפטים ושני קישורים, ובאותה הודעה שאלה אחת שממשיכה את השיחה
 export const ABOUT = 'שלומי חן, "מוביל ילדים להצלחה", מלווה ילדים ונוער בגילאי 5–18 בשיטת MBTM: תנועה, רגש והרגלים טובים בבית. יותר מ-990 משפחות כבר עברו איתו את הדרך 💪';
 // תמונה של שלומי (מהאתר) שנשלחת לפני הרקע, בלי קישורים שמוציאים מהשיחה

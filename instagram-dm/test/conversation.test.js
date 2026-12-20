@@ -112,10 +112,11 @@ test('first contact asks if they know Shlomi; "not yet" gets a photo and short b
   assert.deepEqual(sent.at(-1).attachment.payload.buttons.map((q) => q.title), ['כן, מכירים', 'עוד לא, ספרו לי']);
   assert.equal(lead().status, 'know');
   const about = await dm('עוד לא', 'KNOW_NO');
-  assert.match(about, /990 משפחות[\s\S]*מאיפה אתם בארץ/);
+  assert.match(about, /990 משפחות[\s\S]*מה מעניין אתכם/);
   assert.equal(sent.at(-2).attachment.type, 'image'); // תמונה של שלומי
   assert.equal(sent.at(-1).attachment, undefined); // בלי קישורים שמוציאים מהשיחה
-  assert.equal(lead().status, 'area');
+  assert.deepEqual(sent.at(-1).quick_replies.map((q) => q.title), ['אימון קבוצתי', 'אימון אישי', 'ליווי אישי', 'תוכניות דיגיטליות', 'קורסים']);
+  assert.equal(lead().status, 'pick');
 });
 
 test('"yes, we know him" goes straight to the services', async () => {
@@ -123,7 +124,7 @@ test('"yes, we know him" goes straight to the services', async () => {
   const { sent } = setup2 = setup();
   await setup2.dm('פרטים');
   const out = await setup2.dm('כן מכירה');
-  assert.match(out, /כיף לשמוע 🙂 כדי שאוכל לכוון אתכם, מאיפה אתם בארץ/); assert.doesNotMatch(out, /990/);
+  assert.match(out, /כיף לשמוע 🙂[\s\S]*מה מעניין אתכם/); assert.doesNotMatch(out, /990/);
   const c = setup();
   const pr = await c.comment('אשמח לפרטים על אימונים');
   assert.match(pr, /מכירים את שלומי[\s\S]*"עוד לא"/); assert.doesNotMatch(pr, /₪|מה השם/);
@@ -228,7 +229,7 @@ test('each service: a short explanation, then a phone request, never payment', a
 test('buttons arrive as postbacks: know, menu, service, and the offer after an answer', async () => {
   const { dm, postback, lead, sent } = setup();
   await dm('פרטים');
-  assert.match(await postback('KNOW_YES', 'כן, מכירים'), /מאיפה אתם בארץ/);
+  assert.match(await postback('KNOW_YES', 'כן, מכירים'), /מה מעניין אתכם/);
   assert.match(await postback('SERVICE:emotional', 'אימון אישי רגשי'), /התפרצויות[\s\S]*מספר טלפון/);
   assert.equal(JSON.parse(lead().answers).service, 'אימון אישי רגשי');
   const t = setup();
@@ -373,4 +374,30 @@ test('"שלום" asks how we can help: training, or a personal message for Shlom
   const c = setup();
   await c.dm('הי');
   assert.match(await c.dm('איפה האימונים?'), /מאיפה אתם בארץ/);
+});
+
+test('the choice after the intro: group -> area -> age -> branch -> gender -> hours; personal -> phone call; others', async () => {
+  const t = setup();
+  await t.dm('פרטים'); await t.dm('כן מכירים');
+  assert.match(await t.dm('אימון קבוצתי', 'PICK:group'), /מאיפה אתם בארץ/);
+  await t.dm('קדימה'); await t.dm('9');
+  const g = await t.postback('BRANCH:ntn', 'נתניה');
+  assert.match(g, /בבן או בבת/); assert.doesNotMatch(g, /מה מתאים לכם יותר/);
+  const h = await t.postback('GENDER:girl', 'בת');
+  assert.match(h, /16:00/); assert.doesNotMatch(h, /17:00–18:00|18:00/);
+
+  const p = setup();
+  await p.dm('פרטים'); await p.dm('כן מכירים');
+  await p.dm('אימון אישי', 'PICK:personal'); await p.dm('נתניה'); await p.dm('10');
+  const pp = await p.postback('BRANCH:ntn', 'נתניה');
+  assert.match(pp, /טלפון/); assert.doesNotMatch(pp, /בבן או בבת|16:00/);
+
+  const o = setup();
+  await o.dm('פרטים'); await o.dm('כן מכירים');
+  assert.match(await o.dm('ליווי אישי', 'PICK:close'), /90 יום/);
+
+  const c = setup();
+  await c.dm('פרטים'); await c.dm('כן מכירים');
+  const cc = await c.dm('קורסים', 'PICK:courses');
+  assert.ok(cc.length > 0); assert.equal(c.lead().status, 'active');
 });

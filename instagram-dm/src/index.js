@@ -387,6 +387,45 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       ? flow.buttons(area.BRANCH_Q, [[b.oa.title, 'BRANCH:oa'], [b.ntn.title, 'BRANCH:ntn'], [b.hadera.title, 'BRANCH:hadera']])
       : flow.buttons(area.UNKNOWN_Q, [[b.oa.title, 'BRANCH:oa'], [b.ntn.title, 'BRANCH:ntn'], ['ליווי אונליין', 'BRANCH:online']]));
   };
+  // סוג אימון (קבוצתי או אישי), אחרי שיודעים איזה סניף
+  const applyKind = async (kind, branchKey) => {
+    if (kind === 'personal') {
+      await save({ service: 'אימון אישי' }, 'phone');
+      await send({ text: area.PERSONAL_TEXT });
+      return;
+    }
+    const g = answers.gender || area.findGender(answers.area || '') || area.findGender(answers.age || '');
+    if (g) {
+      await save({ service: 'אימון בקבוצה', gender: g, branch_key: branchKey }, 'phone');
+      await send({ text: `${area.groupText(branchKey, g)}\n\n${area.BRANCH_PHONE}` });
+    } else {
+      await save({ service: 'אימון בקבוצה', branch_key: branchKey }, 'gender');
+      await send(flow.buttons(area.GENDER_Q, [['בן', 'GENDER:boy'], ['בת', 'GENDER:girl']]));
+    }
+  };
+
+  // בחרו מה מעניין אותם: אימון ← מאיפה אתם; ליווי ← 90 יום; קורסים ותוכניות ← הרשימה
+  if (lead.status === 'pick' && payload !== faq.ASK_PAYLOAD && !(question && body)) {
+    const pick = flow.pickChoice(text, payload);
+    if (pick === 'group' || pick === 'personal') {
+      await save({ kind: pick }, 'area');
+      await send({ text: area.AREA_Q });
+      return true;
+    }
+    if (pick === 'close') { await sendOnline('', {}); return true; }
+    if (pick === 'courses' || pick === 'digital') {
+      await env.DB.prepare('UPDATE leads SET step = ?, answers = ?, status = ?, last_mid = ?, updated_at = ? WHERE user_id = ?')
+        .bind(flow.COURSES_STEP, JSON.stringify({ ...answers, service: pick === 'digital' ? 'תוכניות דיגיטליות' : 'קורסים' }), 'active', msg.mid, now(), userId).run();
+      await send(flow.quickReplyMessage(flow.stepMessage(flow.COURSES_STEP, answers)));
+      return true;
+    }
+    if (!payload) {
+      // כתבו משהו אחר: שלומי יחזור אליהם בעצמו
+      await save({ note: text.slice(0, 500) }, 'phone');
+      await send({ text: question ? faq.HUMAN_TEXT : faq.HANDOFF_TEXT });
+      return true;
+    }
+  }
   if (lead.status === 'area' && !payload && !(question && body && !faq.asksLocation(text))) {
     const extra = { area: text.slice(0, 100), area_class: area.classify(text) };
     const age = area.findAge(text);
@@ -405,6 +444,11 @@ async function continueFlow(env, s, userId, msg, source, rules) {
     if (key === 'hadera') {
       await save({ branch: area.BRANCHES.hadera.title }, 'phone');
       await send({ text: `${area.BRANCHES.hadera.text}\n\n${area.BRANCH_PHONE}` });
+      return true;
+    }
+    if (key && area.BRANCHES[key] && answers.kind) {
+      answers.branch = area.BRANCHES[key].title; answers.branch_key = key;
+      await applyKind(answers.kind, key);
       return true;
     }
     if (key && area.BRANCHES[key]) {
@@ -488,18 +532,18 @@ async function continueFlow(env, s, userId, msg, source, rules) {
         return true;
       }
       // הודעה אחת בכל פעם: ממשיכים ל"מאיפה אתם בארץ?"
-      await touch('area');
+      await touch('pick');
       if (payload === flow.KNOW_YES.payload || (!payload && faq.isYes(text))) {
-        await send({ text: `${flow.KNOWN_TEXT} ${area.AREA_Q}` });
+        await send(flow.pickMessage(flow.KNOWN_TEXT));
         return true;
       }
-            // תמונה של שלומי, ואז רקע קצר והשאלה. בלי קישורים: ההורה נשאר בשיחה
+      // תמונה של שלומי, ואז רקע קצר והשאלה. בלי קישורים: ההורה נשאר בשיחה
       try {
         await meta.sendMessage(env, s.token, s.ig_user_id, userId, { attachment: { type: 'image', payload: { url: flow.ABOUT_IMAGE } } });
       } catch (e) {
         console.error('about image', e.message);
       }
-      await send({ text: `${flow.ABOUT}\n\n${area.AREA_Q}` });
+      await send(flow.pickMessage(flow.ABOUT));
       return true;
     }
     if (payload === faq.ASK_PAYLOAD) {
