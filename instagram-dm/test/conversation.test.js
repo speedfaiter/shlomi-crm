@@ -310,3 +310,8 @@ test('the area or the age already in the message are not asked again', async () 
   assert.match(await c.postback('SERVICE:close', 'ליווי אונליין 90 יום'), /תהליך ה-90 יום/);
   assert.doesNotMatch(c.sent.at(-1).attachment.payload.text, /רחוקים/);
 });
+
+test('"באיזה ערים" is a location question', async () => {
+  const { dm } = setup();
+  assert.match(await dm('באיזה ערים'), /מאיפה אתם בארץ/);
+});
