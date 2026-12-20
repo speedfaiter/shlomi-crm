@@ -125,7 +125,7 @@ test('"yes, we know him" goes straight to the services', async () => {
   const out = await setup2.dm('כן מכירה');
   assert.match(out, /כיף לשמוע 🙂 מה אתם מחפשים/); assert.doesNotMatch(out, /990/);
   assert.deepEqual(sent.at(-1).quick_replies.map((q) => q.title),
-    ['ליווי צמוד אישי', 'אימון אישי', 'אימון רגשי', 'אימון בקבוצה', 'קורסים וסדנאות', 'יש לי שאלה']);
+    ['ליווי אונליין 90 יום', 'אימון אישי רגשי', 'אימון אישי', 'אימון בקבוצה', 'קורסים וסדנאות', 'יש לי שאלה']);
   const c = setup();
   const pr = await c.comment('אשמח לפרטים על אימונים');
   assert.match(pr, /מכירים את שלומי[\s\S]*"עוד לא"/); assert.doesNotMatch(pr, /₪|מה השם/);
@@ -211,11 +211,11 @@ test('free text at the last step goes to Shlomi, never to payment', async () => 
 });
 
 test('each service: a short explanation, then a phone request, never payment', async () => {
-  for (const [title, re] of [['אימון אישי', /אחד על אחד[\s\S]*שלישי וחמישי/], ['אימון רגשי', /MBTM/],
-    ['אימון בקבוצה', /קבוצות קטנות/], ['ליווי צמוד אישי', /20 דקות, חינם/]]) {
+  for (const [title, re] of [['אימון אישי', /אחד על אחד[\s\S]*שלישי וחמישי/], ['אימון אישי רגשי', /ביטחון עצמי, דימוי עצמי, אכילה רגשית והתפרצויות/],
+    ['אימון בקבוצה', /קבוצות קטנות/], ['ליווי אונליין 90 יום', /ליווי אישי אונליין צמוד, 90 יום, מכל מקום בארץ/]]) {
     const { dm, lead } = setup();
     await dm('פרטים'); await dm('כן', 'KNOW_YES');
-    const out = await dm(title, `SERVICE:${{ 'אימון אישי': 'personal', 'אימון רגשי': 'emotional', 'אימון בקבוצה': 'group', 'ליווי צמוד אישי': 'close' }[title]}`);
+    const out = await dm(title, `SERVICE:${{ 'אימון אישי': 'personal', 'אימון אישי רגשי': 'emotional', 'אימון בקבוצה': 'group', 'ליווי אונליין 90 יום': 'close' }[title]}`);
     assert.match(out, re); assert.match(out, /השאירו כאן מספר טלפון/); assert.doesNotMatch(out, /תשלום|₪/);
     assert.equal(JSON.parse(lead().answers).service, title);
     assert.match(await dm('0526771120 אריאל בת 9'), /יחזור אליכם בהקדם/);
@@ -227,5 +227,8 @@ test('each service: a short explanation, then a phone request, never payment', a
   assert.match(await dm('סדנת הורים 199₪', 'סדנת הורים 199₪'), /4 מפגשים/);
   const t = setup();
   await t.dm('פרטים'); await t.dm('כן מכירים');
-  assert.match(await t.dm('אני מחפשת משהו רגשי לבת שלי'), /MBTM/);
+  assert.match(await t.dm('אני מחפשת משהו רגשי לבת שלי'), /אימון אישי רגשי/);
+  const u = setup();
+  await u.dm('פרטים'); await u.dm('כן מכירים');
+  assert.match(await u.dm('אימון אישי רגשי'), /התפרצויות/);
 });
