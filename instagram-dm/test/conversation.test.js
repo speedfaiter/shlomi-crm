@@ -61,7 +61,7 @@ test('a question gets its answer and not the questionnaire', async () => {
   assert.doesNotMatch(out, /שם של הילד/);
   assert.match(out, /מאיפה אתם בארץ/);
   assert.equal(lead().status, 'area');
-  assert.match(await dm('ומאיזה גיל?'), /לגילאי 5 עד 18[\s\S]*מאיפה אתם בארץ/);
+  assert.match(await dm('ומאיזה גיל?'), /מגיל 5 עד 18[\s\S]*מאיפה אתם בארץ/);
   assert.match(await dm('קדימה'), /בן\/בת כמה/);
 });
 
@@ -412,7 +412,7 @@ test("Shlomi's prepared answers: general questions get his answer, then the next
     ['מה עושים באימון?', /חימום/],
     ['אפשר לבוא עם אח?', /אחים מתאמנים יחד/],
     ['כמה ילדים בקבוצה?', /הקבוצות קטנות/],
-    ['איך נרשמים?', /שיחת היכרות של 20 דקות/],
+    ['איך נרשמים?', /מתחילים באימון היכרות/],
     ['כמה זמן התהליך?', /90 יום/],
   ];
   for (const [q, re] of cases) {
