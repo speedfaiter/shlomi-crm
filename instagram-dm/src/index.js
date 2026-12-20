@@ -5,6 +5,7 @@ import { privacyPage, deletionPage } from './pages.js';
 import { esc } from './util.js';
 import * as flow from './flow.js';
 import * as faq from './faq.js';
+import * as area from './area.js';
 
 const HOUR = 3600;
 const TOKEN_REFRESH_AFTER = 20 * 24 * HOUR; // הטוקן תקף 60 יום; מחדשים כל 20
@@ -173,6 +174,7 @@ async function routeFlow(env, s, e) {
   // שאלה בתגובה שאין לנו תשובה עליה: משאירים לשלומי לענות בתגובות
   if (d.action === 'human' && e.source === 'comment') return;
   if (!await claimEvent(env, e)) return;
+  if (d.action === 'answer' && faq.asksLocation(e.text)) return startArea(env, s, e);
   const lead = await env.DB.prepare('SELECT status FROM leads WHERE user_id = ?').bind(e.user_id).first();
   // מי שכבר באמצע השאלון או סיים אותו: רק תשובה, בלי להציע שוב ובלי לדרוס את הפרטים שלו
   const offer = d.action === 'answer' && !['active', 'done'].includes(lead?.status);
@@ -197,6 +199,28 @@ async function routeFlow(env, s, e) {
   } catch (err) {
     await mark(env, { event_id: e.event_id, username: e.username, attempts: 1 }, 'failed', err.message);
   }
+}
+
+// שאלו איפה אנחנו: עונים על שאר השאלות, ושואלים מאיפה הם בארץ (מצב area)
+async function startArea(env, s, e) {
+  const rest = faq.answerText(e.text, { skipLocation: true });
+  const msg = { text: rest ? `${rest}\n\n${area.AREA_Q}` : area.AREA_Q };
+  try {
+    if (e.source === 'comment') await meta.sendPrivateReply(env, s.token, s.ig_user_id, e.event_id, msg);
+    else await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id, msg);
+    await setStatus(env, e.user_id, e.username, e.source, 'area');
+    await mark(env, { event_id: e.event_id, username: e.username }, 'sent');
+  } catch (err) {
+    await mark(env, { event_id: e.event_id, username: e.username, attempts: 1 }, 'failed', err.message);
+  }
+}
+
+function setStatus(env, userId, username, source, status) {
+  return env.DB.prepare(
+    `INSERT INTO leads (user_id, username, source, step, answers, status, created_at, updated_at)
+     VALUES (?1, ?2, ?3, 0, '{}', ?4, ?5, ?5)
+     ON CONFLICT(user_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
+  ).bind(userId, username || '', source, status, now()).run();
 }
 
 // הודעה אישית ומפורטת: תודה, ושלומי חוזר בעצמו. ההודעה נשמרת בליד כדי שלא ישאלו שוב מה כבר נכתב
@@ -279,6 +303,56 @@ async function continueFlow(env, s, userId, msg, source, rules) {
 
   const body = payload ? null : faq.answerText(text);
   const question = !payload && faq.isQuestion(text);
+
+  const answers = JSON.parse(lead.answers || '{}');
+  const save = (extra, status) => env.DB.prepare('UPDATE leads SET answers = ?, status = ?, last_mid = ?, updated_at = ? WHERE user_id = ?')
+    .bind(JSON.stringify({ ...answers, ...extra }), status, msg.mid, now(), userId).run();
+
+  // מאיפה אתם ← גיל ← סניף קרוב או אונליין
+  if (lead.status === 'area' && !payload && !(question && body && !faq.asksLocation(text))) {
+    await save({ area: text.slice(0, 100), area_class: area.classify(text) }, 'age');
+    await send({ text: area.AGE_Q });
+    return true;
+  }
+  if (lead.status === 'age' && !payload && !(question && body)) {
+    const kind = answers.area_class || 'unknown';
+    if (kind === 'far') {
+      await save({ age: text.slice(0, 50), service: 'ליווי אונליין 90 יום' }, 'online');
+      await send(flow.buttons(area.ONLINE_TEXT, [['לתאם שיחת וידאו', 'VIDEO_CALL'], ['יש לי שאלה', 'ASK']]));
+    } else {
+      await save({ age: text.slice(0, 50) }, 'branch');
+      const b = area.BRANCHES;
+      await send(kind === 'near'
+        ? flow.buttons(area.BRANCH_Q, [[b.oa.title, 'BRANCH:oa'], [b.ntn.title, 'BRANCH:ntn'], [b.hadera.title, 'BRANCH:hadera']])
+        : flow.buttons(area.UNKNOWN_Q, [[b.oa.title, 'BRANCH:oa'], [b.ntn.title, 'BRANCH:ntn'], ['ליווי אונליין', 'BRANCH:online']]));
+    }
+    return true;
+  }
+  if (lead.status === 'branch' && payload !== faq.ASK_PAYLOAD) {
+    const key = area.pickBranch(text, payload);
+    if (key === 'online') {
+      await save({ service: 'ליווי אונליין 90 יום' }, 'online');
+      await send(flow.buttons(area.ONLINE_TEXT.replace(/^[^🙂]*🙂 /, ''), [['לתאם שיחת וידאו', 'VIDEO_CALL'], ['יש לי שאלה', 'ASK']]));
+      return true;
+    }
+    if (key && area.BRANCHES[key]) {
+      await save({ branch: area.BRANCHES[key].title }, 'phone');
+      await send({ text: `${area.BRANCHES[key].text}\n\n${area.BRANCH_PHONE}` });
+      return true;
+    }
+  }
+  if (lead.status === 'online' && (payload === 'VIDEO_CALL' || (!payload && faq.isYes(text)))) {
+    await save({}, 'phone');
+    await send({ text: area.VIDEO_ASK });
+    return true;
+  }
+  // שאלו "איפה אתם?" באמצע שיחה: מתחילים את השאלות על האזור
+  if (lead.status !== 'active' && question && faq.asksLocation(text)) {
+    const rest = faq.answerText(text, { skipLocation: true });
+    await save({}, 'area');
+    await send({ text: rest ? `${rest}\n\n${area.AREA_Q}` : area.AREA_Q });
+    return true;
+  }
 
   if (lead.status !== 'active') {
     if (question && body) {

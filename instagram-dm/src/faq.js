@@ -76,9 +76,12 @@ export function findTopics(text) {
   return TOPICS.filter((x) => x.re.test(t)).slice(0, 3);
 }
 
+// שאלו איפה אנחנו נמצאים: את זה עונים אחרי שיודעים מאיפה הם (area.js)
+export const asksLocation = (text) => findTopics(text).some((x) => x.key === 'location');
+
 // התשובה עצמה (עד 3 נושאים בהודעה אחת), או null אם אין לנו תשובה
-export function answerText(text) {
-  const found = findTopics(text);
+export function answerText(text, { skipLocation = false } = {}) {
+  const found = findTopics(text).filter((x) => !(skipLocation && x.key === 'location'));
   // שני נושאים יכולים לחלוק תשובה אחת (כמה אימונים + באילו ימים), ואז היא מופיעה פעם אחת
   return found.length ? [...new Set(found.map((x) => x.text))].join('\n\n') : null;
 }

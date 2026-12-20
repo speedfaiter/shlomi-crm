@@ -100,8 +100,8 @@ test('full questionnaire still works', async () => {
   assert.match(end, /לפרטים ותיאום/); assert.doesNotMatch(end, /תשלום/);
   assert.equal(lead().status, 'done');
   assert.equal(JSON.parse(lead().answers).goal, 'הוא עולה במשקל');
-  assert.match(await dm('איפה אתם נמצאים?'), /נתניה ובאור עקיבא/);
-  assert.equal(lead().status, 'done');
+  assert.match(await dm('איפה אתם נמצאים?'), /מאיפה אתם בארץ/);
+  assert.equal(lead().status, 'area');
 });
 
 test('first contact asks if they know Shlomi; "not yet" gets background, site and TV links', async () => {
@@ -241,9 +241,44 @@ test('buttons arrive as postbacks: know, menu, service, and the offer after an a
   assert.match(await postback('SERVICE:emotional', 'אימון אישי רגשי'), /התפרצויות[\s\S]*מספר טלפון/);
   assert.equal(JSON.parse(lead().answers).service, 'אימון אישי רגשי');
   const t = setup();
-  const out = await t.dm('איפה אתם נמצאים?');
-  assert.match(out, /נתניה[\s\S]*אספר לכם בקצרה/);
+  const out = await t.dm('כמה זמן האימון?');
+  assert.match(out, /שעה[\s\S]*אספר לכם בקצרה/);
   assert.deepEqual(t.sent.at(-1).attachment.payload.buttons.map((b) => b.title), ['כן, ספרו לי', 'יש לי עוד שאלה']);
   assert.match(await t.postback('START_FLOW', 'כן, ספרו לי'), /במה שלומי יכול לעזור/);
   assert.match(await t.postback('ASK', 'יש לי שאלה'), /כתבו לי את השאלה/);
+});
+
+test('"where are you?" asks where they live and the age, then branches or online', async () => {
+  const near = setup();
+  assert.match(await near.dm('איפה אתם נמצאים?'), /מאיפה אתם בארץ/);
+  assert.match(await near.dm('פרדס חנה'), /בן\/בת כמה/);
+  const q = await near.dm('8');
+  assert.match(q, /סניפים באור עקיבא, בנתניה ובקרוב בחדרה. איפה הכי קרוב לכם/);
+  assert.deepEqual(near.sent.at(-1).attachment.payload.buttons.map((b) => b.title), ['אור עקיבא', 'נתניה', 'חדרה (בקרוב)']);
+  assert.match(await near.postback('BRANCH:ntn', 'נתניה'), /שלישי וחמישי[\s\S]*מספר טלפון/);
+  const a = JSON.parse(near.lead().answers);
+  assert.equal(a.area, 'פרדס חנה'); assert.equal(a.age, '8'); assert.equal(a.branch, 'נתניה');
+  assert.match(await near.dm('0521234567'), /יחזור אליכם בהקדם/);
+
+  const far = setup();
+  await far.dm('איפה האימונים?'); await far.dm('אנחנו מתל אביב');
+  const o = await far.dm('בת 10');
+  assert.match(o, /ליווי אישי אונליין צמוד, 90 יום[\s\S]*שיחת וידאו עם שלומי, בלי עלות/);
+  assert.match(await far.postback('VIDEO_CALL', 'לתאם שיחת וידאו'), /שיחת הווידאו[\s\S]*מספר טלפון/);
+  assert.equal(JSON.parse(far.lead().answers).service, 'ליווי אונליין 90 יום');
+
+  const unk = setup();
+  await unk.dm('איפה אתם?'); await unk.dm('מושב קטן'); await unk.dm('9');
+  assert.deepEqual(unk.sent.at(-1).attachment.payload.buttons.map((b) => b.title), ['אור עקיבא', 'נתניה', 'ליווי אונליין']);
+
+  const both = setup();
+  const two = await both.dm('כמה עולה ואיפה אתם?');
+  assert.match(two, /119₪[\s\S]*מאיפה אתם בארץ/);
+});
+
+test('area classification', async () => {
+  const { classify } = await import('../src/area.js');
+  for (const t of ['קדימה', 'אנחנו בפרדס חנה', 'מחדרה', 'זכרון יעקב', 'נתניה']) assert.equal(classify(t), 'near', t);
+  for (const t of ['תל אביב', 'מחיפה', 'ירושלים', 'באר שבע', 'גרים בחו"ל']) assert.equal(classify(t), 'far', t);
+  assert.equal(classify('כפר קטן'), 'unknown');
 });
