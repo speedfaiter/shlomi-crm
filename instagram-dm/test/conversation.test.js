@@ -113,9 +113,9 @@ test('first contact asks if they know Shlomi; "not yet" gets a photo and short b
   assert.equal(lead().status, 'know');
   const about = await dm('עוד לא', 'KNOW_NO');
   assert.match(about, /990 משפחות[\s\S]*מה מעניין אתכם/);
-  assert.equal(sent.at(-2).attachment.type, 'image'); // תמונה של שלומי
-  assert.equal(sent.at(-1).attachment, undefined); // בלי קישורים שמוציאים מהשיחה
-  assert.deepEqual(sent.at(-1).quick_replies.map((q) => q.title), ['אימון קבוצתי', 'אימון אישי', 'ליווי אישי', 'תוכניות דיגיטליות', 'קורסים']);
+  assert.equal(sent.at(-3).attachment.type, 'image'); // תמונה של שלומי
+  assert.ok([sent.at(-2), sent.at(-1)].every((m) => m.attachment.payload.buttons.every((b) => b.type === 'postback'))); // בלי קישורים שמוציאים מהשיחה
+  assert.deepEqual([...sent.at(-2).attachment.payload.buttons, ...sent.at(-1).attachment.payload.buttons].map((q) => q.title), ['אימון קבוצתי', 'אימון אישי', 'ליווי אישי', 'תוכניות דיגיטליות', 'קורסים']);
   assert.equal(lead().status, 'pick');
 });
 
@@ -430,4 +430,11 @@ test('the photo of Shlomi is served as a JPEG', async () => {
   assert.equal(res.headers.get('Content-Type'), 'image/jpeg');
   const b = new Uint8Array(await res.arrayBuffer());
   assert.equal(b[0], 0xff); assert.equal(b[1], 0xd8);
+});
+
+test('the choice buttons work as postbacks', async () => {
+  const t = setup();
+  await t.dm('פרטים'); await t.postback('KNOW_NO', 'עוד לא, ספרו לי');
+  assert.match(await t.postback('PICK:group', 'אימון קבוצתי'), /מאיפה אתם בארץ/);
+  assert.equal(JSON.parse(t.lead().answers).kind, 'group');
 });

@@ -24,11 +24,14 @@ export const PICKS = [
   { key: 'digital', title: 'תוכניות דיגיטליות', re: /דיגיטל|תוכני/ },
   { key: 'courses', title: 'קורסים', re: /קורס|סדנ|מדריך/ },
 ];
-export function pickMessage(prefix = '') {
-  return {
-    text: prefix ? `${prefix}\n\n${PICK_Q}` : PICK_Q,
-    quick_replies: PICKS.map((p) => ({ content_type: 'text', title: p.title, payload: `PICK:${p.key}` })),
-  };
+// כפתורים אחד מתחת לשני (עד 3 בהודעה): אימונים וליווי, ואז תוכניות וקורסים
+export const PICK_MORE = 'ויש גם:';
+export function pickMessages(prefix = '') {
+  const item = (k) => { const p = PICKS.find((x) => x.key === k); return [p.title, `PICK:${p.key}`]; };
+  return [
+    buttons(prefix ? `${prefix}\n\n${PICK_Q}` : PICK_Q, [item('group'), item('personal'), item('close')]),
+    buttons(PICK_MORE, [item('digital'), item('courses')]),
+  ];
 }
 export function pickChoice(text, payload) {
   if (payload?.startsWith('PICK:')) return payload.slice(5);

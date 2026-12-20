@@ -539,7 +539,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       // הודעה אחת בכל פעם: ממשיכים ל"מאיפה אתם בארץ?"
       await touch('pick');
       if (payload === flow.KNOW_YES.payload || (!payload && faq.isYes(text))) {
-        await send(flow.pickMessage(flow.KNOWN_TEXT));
+        for (const m of flow.pickMessages(flow.KNOWN_TEXT)) await send(m);
         return true;
       }
       // תמונה של שלומי, ואז רקע קצר והשאלה. בלי קישורים: ההורה נשאר בשיחה
@@ -548,7 +548,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       } catch (e) {
         console.error('about image', e.message);
       }
-      await send(flow.pickMessage(flow.ABOUT));
+      for (const m of flow.pickMessages(flow.ABOUT)) await send(m);
       return true;
     }
     if (payload === faq.ASK_PAYLOAD) {
