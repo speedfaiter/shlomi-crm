@@ -10,6 +10,8 @@ export const GREET_PERSONAL = ['הודעה אישית לשלומי', 'GREET:pers
 export const PERSONAL_MSG = 'בשמחה 🙂 כתבו כאן את ההודעה, ושלומי יענה לכם בעצמו.';
 export const PERSONAL_THANKS = 'תודה! 🙏 שלומי יקרא ויענה לכם בעצמו.';
 export const KNOW_Q = 'היי 👋 תודה שכתבתם! כאן העוזר של שלומי חן.\n\nלפני הכול, אתם כבר מכירים את שלומי ואת השיטה שלו?';
+// אחרי "שלום" כבר הצגנו את עצמנו: בלי ברכה שנייה
+export const KNOW_Q_SHORT = 'בשמחה 🙂 לפני הכול, אתם כבר מכירים את שלומי ואת השיטה שלו?';
 export const KNOW_Q_COMMENT = `${KNOW_Q}\nכתבו לי כאן "כן" או "עוד לא" 🙂`;
 export const KNOW_YES = { title: 'כן, מכירים', payload: 'KNOW_YES' };
 export const KNOW_NO = { title: 'עוד לא, ספרו לי', payload: 'KNOW_NO' };

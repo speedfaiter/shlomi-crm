@@ -302,7 +302,7 @@ test('the area or the age already in the message are not asked again', async () 
   assert.match(await b.postback('KIND:group', 'אימון בקבוצה'), /לבנים יש לנו אימונים בנתניה[\s\S]*17:00 עד 18:00/); // בן: לא שואלים שוב
   assert.equal(JSON.parse(b.lead().answers).age, '8');
   const d = setup();
-  assert.match(await d.dm('יש אימון לילד'), /כן! 🙂 יש אימונים[\s\S]*מאיפה אתם בארץ/);
+  assert.match(await d.dm('יש אימון לילד'), /בשמחה 🙂 האימונים[\s\S]*מאיפה אתם בארץ/);
   const c = setup();
   await c.dm('פרטים'); await c.dm('כן מכירים');
   assert.match(await c.postback('SERVICE:close', 'ליווי אונליין 90 יום'), /תהליך ה-90 יום/);

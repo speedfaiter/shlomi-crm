@@ -357,7 +357,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
     const train = payload === 'GREET:train' || (!payload && (/אימון|אימונים|ליווי|כושר|מאמן|חוג|קבוצ|פרטים/.test(normalize(text)) || faq.isYes(text)));
     if (train) {
       await save({}, 'know');
-      await send(flow.buttons(flow.KNOW_Q, [flow.KNOW_YES, flow.KNOW_NO].map((o) => [o.title, o.payload])));
+      await send(flow.buttons(flow.KNOW_Q_SHORT, [flow.KNOW_YES, flow.KNOW_NO].map((o) => [o.title, o.payload])));
       return true;
     }
     if (payload === 'GREET:personal' || /אישי|לשלומי|פרטי/.test(normalize(text))) {
