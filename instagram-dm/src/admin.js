@@ -185,7 +185,7 @@ export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaE
       ${leads.map((l) => {
         const a = JSON.parse(l.answers || '{}');
         return `<tr>
-          <td>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}<div class="hint">${{ done: 'הושלם', offer: 'שאל שאלה', waiting: 'מחכה לך', know: 'נשאל אם מכיר', menu: 'ראה מסלולים', area: 'נשאל מאיפה', age: 'נשאל גיל', branch: 'בוחר סניף', online: 'הוצע אונליין', phone: 'מחכה לך (בלי טלפון)' }[l.status] || 'באמצע'}</div></td>
+          <td>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}<div class="hint">${{ done: 'הושלם', offer: 'שאל שאלה', waiting: 'מחכה לך', know: 'נשאל אם מכיר', menu: 'ראה מסלולים', area: 'נשאל מאיפה', age: 'נשאל גיל', branch: 'בוחר סניף', online: 'הוצע אונליין', video: 'הוצעה שיחת וידאו', phone: 'מחכה לך (בלי טלפון)' }[l.status] || 'באמצע'}</div></td>
           ${QUESTIONS.map((q) => `<td>${esc(a[q.key] || '')}</td>`).join('')}
           <td>${esc([a.choice || a.service, a.branch].filter(Boolean).join(' · '))}</td>
           <td><bdi dir="ltr">${esc(a.phone || '')}</bdi></td>
@@ -201,7 +201,7 @@ export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaE
       <input type="hidden" name="action" value="links">
       <label>תשלום לאימון היכרות (119₪)</label>
       <input type="url" name="pay_intro" value="${esc(s.pay_intro || '')}" placeholder="https://..." dir="ltr">
-      <label>תשלום לשיחת ייעוץ בווידאו (49₪)</label>
+      <label>קישור לתיאום שיחת וידאו (כרגע בלי עלות)</label>
       <input type="url" name="pay_consult" value="${esc(s.pay_consult || '')}" placeholder="https://..." dir="ltr">
       <label>פרטים על ליווי אונליין</label>
       <input type="url" name="online_url" value="${esc(s.online_url || '')}" placeholder="https://..." dir="ltr">

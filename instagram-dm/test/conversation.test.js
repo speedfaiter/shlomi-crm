@@ -59,10 +59,10 @@ test('a question gets its answer and not the questionnaire', async () => {
   const out = await dm('היי, כמה אימונים יש בשבוע?');
   assert.match(out, /נתניה: שלישי וחמישי, 15:00 עד 18:00/);
   assert.doesNotMatch(out, /שם של הילד/);
-  assert.equal(lead().status, 'offer');
-  assert.match(await dm('ומאיזה גיל?'), /מגיל 5 עד 18/);
-  assert.match(await dm('כן'), /במה שלומי יכול לעזור/);
-  assert.equal(lead().status, 'menu');
+  assert.match(out, /מאיפה אתם בארץ/);
+  assert.equal(lead().status, 'area');
+  assert.match(await dm('ומאיזה גיל?'), /מגיל 5 עד 18[\s\S]*מאיפה אתם בארץ/);
+  assert.match(await dm('קדימה'), /בן\/בת כמה/);
 });
 
 test('several questions in one message', async () => {
@@ -100,8 +100,8 @@ test('full questionnaire still works', async () => {
   assert.match(end, /לפרטים ותיאום/); assert.doesNotMatch(end, /תשלום/);
   assert.equal(lead().status, 'done');
   assert.equal(JSON.parse(lead().answers).goal, 'הוא עולה במשקל');
-  assert.match(await dm('איפה אתם נמצאים?'), /מאיפה אתם בארץ/);
-  assert.equal(lead().status, 'area');
+  assert.match(await dm('איפה אתם נמצאים?'), /נתניה ובאור עקיבא/); // כבר יודעים מאיפה הם
+  assert.equal(lead().status, 'done');
 });
 
 test('first contact asks if they know Shlomi; "not yet" gets background, site and TV links', async () => {
@@ -166,7 +166,7 @@ test('comments: compliments ignored, questions answered, guide unchanged', async
   const { comment } = setup();
   assert.equal(await comment('איזה אימון מהמם 🔥'), '');
   assert.equal(await comment('איפה קנית את החולצה?'), '');
-  assert.match(await comment('כמה עולה האימון?'), /119₪[\s\S]*כתבו לי כאן "כן"/);
+  assert.match(await comment('כמה עולה האימון?'), /119₪[\s\S]*בלי עלות[\s\S]*מאיפה אתם בארץ/);
   assert.match(await comment('מדריך'), /התפרצויות/);
 });
 
@@ -213,7 +213,7 @@ test('free text at the last step goes to Shlomi, never to payment', async () => 
 
 test('each service: a short explanation, then a phone request, never payment', async () => {
   for (const [title, re] of [['אימון אישי', /אחד על אחד[\s\S]*שלישי וחמישי/], ['אימון אישי רגשי', /ביטחון עצמי, דימוי עצמי, אכילה רגשית והתפרצויות/],
-    ['אימון בקבוצה', /קבוצות קטנות/], ['ליווי אונליין 90 יום', /ליווי אישי אונליין צמוד, 90 יום, מכל מקום בארץ/]]) {
+    ['אימון בקבוצה', /קבוצות קטנות/]]) {
     const { dm, lead } = setup();
     await dm('פרטים'); await dm('כן', 'KNOW_YES');
     const out = await dm(title, `SERVICE:${{ 'אימון אישי': 'personal', 'אימון אישי רגשי': 'emotional', 'אימון בקבוצה': 'group', 'ליווי אונליין 90 יום': 'close' }[title]}`);
@@ -242,9 +242,7 @@ test('buttons arrive as postbacks: know, menu, service, and the offer after an a
   assert.equal(JSON.parse(lead().answers).service, 'אימון אישי רגשי');
   const t = setup();
   const out = await t.dm('כמה זמן האימון?');
-  assert.match(out, /שעה[\s\S]*אספר לכם בקצרה/);
-  assert.deepEqual(t.sent.at(-1).attachment.payload.buttons.map((b) => b.title), ['כן, ספרו לי', 'יש לי עוד שאלה']);
-  assert.match(await t.postback('START_FLOW', 'כן, ספרו לי'), /במה שלומי יכול לעזור/);
+  assert.match(out, /שעה[\s\S]*מאיפה אתם בארץ/);
   assert.match(await t.postback('ASK', 'יש לי שאלה'), /כתבו לי את השאלה/);
 });
 
@@ -263,7 +261,10 @@ test('"where are you?" asks where they live and the age, then branches or online
   const far = setup();
   await far.dm('איפה האימונים?'); await far.dm('אנחנו מתל אביב');
   const o = await far.dm('בת 10');
-  assert.match(o, /ליווי אישי אונליין צמוד, 90 יום[\s\S]*שיחת וידאו עם שלומי, בלי עלות/);
+  assert.match(o, /רחוקים מהסניפים[\s\S]*תהליך ה-90 יום[\s\S]*יותר מ-500 ילדים ומשפחות/);
+  assert.deepEqual(far.sent.at(-1).attachment.payload.buttons.map((b) => b.title), ['כן, ספרו לי', 'לתאם שיחת וידאו']);
+  const info = await far.postback('PROCESS_INFO', 'כן, ספרו לי');
+  assert.match(info, /תזונה[\s\S]*דימוי עצמי[\s\S]*לא משהו שצריך לחשוש ממנו[\s\S]*רותם[\s\S]*במבצע לזמן מוגבל: בלי עלות/);
   assert.match(await far.postback('VIDEO_CALL', 'לתאם שיחת וידאו'), /שיחת הווידאו[\s\S]*מספר טלפון/);
   assert.equal(JSON.parse(far.lead().answers).service, 'ליווי אונליין 90 יום');
 
@@ -292,4 +293,20 @@ test('replies "1", "2" or "3" to the gift message get no answer from the bot', a
   const c = setup();
   await c.dm('איפה אתם?'); await c.dm('קדימה');
   assert.match(await c.dm('3'), /איפה הכי קרוב/); // תשובה לשאלת הגיל
+});
+
+test('the area or the age already in the message are not asked again', async () => {
+  const a = setup();
+  assert.match(await a.dm('אנחנו מתל אביב, יש אימונים?'), /בן\/בת כמה/);
+  assert.match(await a.dm('8'), /תהליך ה-90 יום/);
+  const b = setup();
+  await b.dm('איפה אתם?');
+  assert.match(await b.dm('מקדימה, הבן שלי בן 8'), /איפה הכי קרוב לכם/);
+  assert.equal(JSON.parse(b.lead().answers).age, '8');
+  const d = setup();
+  assert.match(await d.dm('יש אימון לילד'), /כן! 🙂 יש אימונים[\s\S]*מאיפה אתם בארץ/);
+  const c = setup();
+  await c.dm('פרטים'); await c.dm('כן מכירים');
+  assert.match(await c.postback('SERVICE:close', 'ליווי אונליין 90 יום'), /תהליך ה-90 יום/);
+  assert.doesNotMatch(c.sent.at(-1).attachment.payload.text, /רחוקים/);
 });
