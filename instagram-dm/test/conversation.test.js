@@ -70,7 +70,8 @@ test('several questions in one message', async () => {
 
 test('a question in the middle of the questionnaire is not saved as an answer', async () => {
   const { dm, lead } = setup();
-  assert.match(await dm('אשמח לפרטים'), /מה השם של הילד/);
+  assert.match(await dm('אשמח לפרטים'), /העוזר של שלומי/);
+  assert.match(await dm('כן'), /מה השם של הילד/);
   const out = await dm('כמה זה עולה?');
   assert.match(out, /119₪/); assert.match(out, /מה השם של הילד/);
   assert.equal(lead().answers, '{}'); assert.equal(lead().step, 0);
@@ -88,19 +89,41 @@ test('schedule appears once, duration and price by phone', async () => {
 
 test('full questionnaire still works', async () => {
   const { dm, lead } = setup();
-  await dm('פרטים'); await dm('נועם'); await dm('7-9', '7-9'); await dm('הוא עולה במשקל');
+  await dm('פרטים'); await dm('כן', 'START_FLOW'); await dm('נועם'); await dm('7-9', '7-9'); await dm('הוא עולה במשקל');
   await dm('נתניה והסביבה', 'נתניה והסביבה');
-  assert.match(await dm('כן, ניסינו כמה חוגים'), /מה מתאים לכם/);
-  assert.match(await dm('אימון היכרות 119₪', 'אימון היכרות 119₪'), /לחצו לתשלום/);
+  assert.match(await dm('כן, ניסינו כמה חוגים'), /הצעד הבא/);
+  const end = await dm('אימון היכרות 119₪', 'אימון היכרות 119₪');
+  assert.match(end, /לפרטים ותיאום/); assert.doesNotMatch(end, /תשלום/);
   assert.equal(lead().status, 'done');
   assert.equal(JSON.parse(lead().answers).goal, 'הוא עולה במשקל');
   assert.match(await dm('איפה אתם נמצאים?'), /נתניה ובאור עקיבא/);
   assert.equal(lead().status, 'done');
 });
 
+test('first contact introduces Shlomi, asks no questions and names no price', async () => {
+  const { dm, comment, lead } = setup();
+  const out = await dm('פרטים');
+  assert.match(out, /העוזר של שלומי חן[\s\S]*990 משפחות[\s\S]*בלי שום התחייבות/);
+  assert.doesNotMatch(out, /₪|תשלום|מה השם/);
+  assert.equal(lead().status, 'offer');
+  assert.match(await dm('יש לי שאלה', 'ASK'), /כתבו לי את השאלה/);
+  const c = setup();
+  const pr = await c.comment('אשמח לפרטים על אימונים');
+  assert.match(pr, /העוזר של שלומי[\s\S]*כתבו לי כאן "כן"/); assert.doesNotMatch(pr, /₪|מה השם/);
+});
+
+test('the softest step, a talk with Shlomi, is offered first', async () => {
+  const { dm, sent } = setup();
+  await dm('פרטים'); await dm('כן', 'START_FLOW'); await dm('נועם'); await dm('7-9', '7-9'); await dm('ביטחון עצמי', 'ביטחון עצמי');
+  await dm('אזור אחר', 'אזור אחר');
+  await dm('לא', 'לא');
+  assert.equal(sent.at(-1).quick_replies[0].title, 'שיחה עם שלומי');
+  assert.match(await dm('שיחה עם שלומי', 'שיחה עם שלומי'), /שלומי ישמח להכיר[\s\S]*בלי שום התחייבות/);
+});
+
 test('unknown question: honest handoff, then the bot stays quiet', async () => {
   const { dm, lead } = setup();
-  await dm('פרטים');
+  await dm('פרטים'); await dm('כן', 'START_FLOW');
   assert.match(await dm('האם צריך אישור מרופא?'), /שלומי יענה לכם כאן/);
   assert.equal(lead().status, 'waiting');
   assert.equal(await dm('אוקיי תודה על האימון'), '');
@@ -108,14 +131,14 @@ test('unknown question: honest handoff, then the bot stays quiet', async () => {
 
 test('guide keyword works in the middle of the questionnaire', async () => {
   const { dm, lead } = setup();
-  await dm('פרטים');
+  await dm('פרטים'); await dm('כן', 'START_FLOW');
   assert.match(await dm('מדריך'), /התפרצויות/);
   assert.equal(lead().step, 0);
 });
 
 test('"no thanks" stops the questionnaire', async () => {
   const { dm } = setup();
-  await dm('פרטים');
+  await dm('פרטים'); await dm('כן', 'START_FLOW');
   assert.match(await dm('לא תודה'), /עוצרים כאן/);
 });
 

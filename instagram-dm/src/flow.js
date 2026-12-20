@@ -1,6 +1,10 @@
 // שאלון לידים בתוך ההודעות הפרטיות: שאלה אחת בכל פעם, חלקן עם כפתורי בחירה מהירה.
 
-export const INTRO = 'היי! 👋 אנחנו בנתניה ובאור עקיבא, ויש גם ליווי אונליין צמוד. כדי להתאים לכם בדיוק, כמה שאלות קצרות 🙂';
+// ההודעה הראשונה: קודם היכרות, בלי שאלות ובלי מחירים. השאלון מתחיל רק אם רוצים
+export const ABOUT = 'היי 👋 תודה שכתבתם! כאן העוזר של שלומי חן.\n\nשלומי מלווה ילדים ונוער בגילאי 5–18 כבר שש שנים: כושר, ביטחון עצמי והרגלים טובים בבית, יחד עם ההורים. יותר מ-990 משפחות כבר עברו איתו את הדרך 💪\nמתאמנים בנתניה ובאור עקיבא, ויש גם ליווי אונליין.';
+export const INVITE_DM = 'רוצים לספר לי קצת על הילד/ה, כדי שנבין במה אפשר לעזור? בלי שום התחייבות 🙂';
+export const INVITE_COMMENT = 'רוצים לספר לי קצת על הילד/ה, כדי שנבין במה אפשר לעזור? כתבו לי כאן "כן", או פשוט שאלו כל שאלה. בלי שום התחייבות 🙂';
+export const INTRO = 'תודה! 🙏 כמה שאלות קצרות, כדי ששלומי יבין איך הכי נכון לעזור.';
 
 export const QUESTIONS = [
   { key: 'child', label: 'שם הילד/ה', text: 'מה השם של הילד/ה? 😊' },
@@ -11,10 +15,12 @@ export const QUESTIONS = [
 ];
 
 const CHOICES = {
-  intro: { title: 'אימון היכרות 119₪', link: 'pay_intro', button: 'לתשלום ותיאום',
-    text: 'מעולה! 🎉 אימון היכרות (119₪) בנתניה או באור עקיבא. לחצו לתשלום ותיאום:' },
-  consult: { title: 'שיחת ייעוץ 49₪', link: 'pay_consult', button: 'לתשלום ותיאום',
-    text: 'מעולה! 📹 שיחת ייעוץ בווידאו עם שלומי (49₪): היכרות, אבחון ושיחה עם ההורים והילד. לחצו לתשלום ותיאום:' },
+  talk: { title: 'שיחה עם שלומי', link: 'talk_url', button: 'לוואטסאפ של שלומי',
+    text: 'מעולה! שלומי ישמח להכיר אתכם ואת הילד/ה. כתבו לו בוואטסאפ, בלי שום התחייבות 🙂' },
+  intro: { title: 'אימון היכרות 119₪', link: 'pay_intro', button: 'לפרטים ותיאום',
+    text: 'אימון היכרות (119₪) בנתניה או באור עקיבא: שלומי מכיר את הילד/ה ואת המשפחה, ומשם בונים יחד תוכנית. לפרטים ותיאום:' },
+  consult: { title: 'שיחת ייעוץ 49₪', link: 'pay_consult', button: 'לפרטים ותיאום',
+    text: 'שיחת ייעוץ בווידאו עם שלומי (49₪): היכרות, אבחון ושיחה עם ההורים והילד. לפרטים ותיאום:' },
   online: { title: 'ליווי אונליין', link: 'online_url', button: 'לפרטים',
     text: 'מעולה! 💻 ליווי אונליין צמוד, מכל מקום בארץ. הנה כל הפרטים:' },
   courses: { title: '📚 קורסים ומדריכים' },
@@ -23,7 +29,7 @@ const NO_LINK = 'ניצור איתכם קשר בקרוב לתיאום 🙏';
 
 // כשאין קישור תשלום בהגדרות: שולחים לוואטסאפ לתיאום
 const WHATSAPP = 'https://wa.me/message/5ZJASLFLUQJUO1';
-const DEFAULT_LINKS = { pay_intro: WHATSAPP, pay_consult: WHATSAPP, online_url: 'https://shlomichen-mbtm.netlify.app/coaching.html' };
+const DEFAULT_LINKS = { talk_url: WHATSAPP, pay_intro: WHATSAPP, pay_consult: WHATSAPP, online_url: 'https://shlomichen-mbtm.netlify.app/coaching.html' };
 
 export const COURSES_TEXT = 'הקורסים והמדריכים שלנו כבר עזרו לאלפי הורים וילדים 💪 מה מעניין אתכם?';
 export const COURSES = [
@@ -48,7 +54,8 @@ const COURSES_STEP = CHOICE_STEP + 1;
 
 function choicesFor(answers) {
   const local = /נתניה|אור עקיבא/.test(answers.area || '');
-  return local ? ['intro', 'consult', 'courses'] : ['consult', 'online', 'courses'];
+  // שיחה עם שלומי ראשונה: הצעד הכי רך, בלי תשלום
+  return local ? ['talk', 'intro', 'consult', 'courses'] : ['talk', 'consult', 'online', 'courses'];
 }
 
 const pickBy = (items, text) => items.find((i) => text.includes(i.title) || i.title.includes(text));
@@ -60,7 +67,7 @@ export function stepMessage(step, answers) {
     return { text: q.text, options: q.options || null };
   }
   if (step === CHOICE_STEP) {
-    return { text: 'תודה! 🙏 מה מתאים לכם?', options: choicesFor(answers).map((k) => CHOICES[k].title) };
+    return { text: 'תודה ששיתפתם 🙏 מה הצעד הבא שהכי מתאים לכם?', options: choicesFor(answers).map((k) => CHOICES[k].title) };
   }
   return { text: COURSES_TEXT, options: COURSES.map((c) => c.title) };
 }
@@ -89,7 +96,7 @@ export function answer(step, answers, text, settings) {
   const c = CHOICES[key];
   next.choice = c.title;
   const url = settings[c.link] || DEFAULT_LINKS[c.link];
-  const title = url === WHATSAPP ? 'לתיאום בוואטסאפ' : c.button;
+  const title = url === WHATSAPP && key !== 'talk' ? 'לתיאום בוואטסאפ' : c.button;
   const final = url ? { text: c.text, button: { url, title } } : { text: `${c.text.replace(/:$/, '.')} ${NO_LINK}` };
   return { step: step + 1, answers: next, done: true, final };
 }

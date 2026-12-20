@@ -28,10 +28,13 @@ export const TOPICS = [
     text: 'יש גם קבוצות קטנות וגם אימון אישי אחד על אחד. קבוצה מתאימה למי שנהנה מחברים, ואישי למי שצריך התאמה מדויקת.' },
 ];
 
-const OFFER_DM = 'רוצים שאתאים לכם מסלול? זה כמה שאלות קצרות.';
-const OFFER_COMMENT = 'רוצים שאתאים לכם מסלול? כתבו לי כאן "כן" ונתחיל.';
+const OFFER_DM = 'ואם תרצו, אפשר לספר לי קצת על הילד/ה כדי שנבין במה אפשר לעזור. בלי התחייבות 🙂';
+const OFFER_COMMENT = 'ואם תרצו לספר לי קצת על הילד/ה, כתבו לי כאן "כן". בלי התחייבות 🙂';
 export const YES_TITLE = 'כן, אשמח';
 export const YES_PAYLOAD = 'START_FLOW';
+export const ASK_TITLE = 'יש לי שאלה';
+export const ASK_PAYLOAD = 'ASK';
+export const ASK_TEXT = 'בשמחה 🙂 כתבו לי את השאלה.';
 export const HUMAN_TEXT = 'שאלה טובה 🙏 אני העוזר האוטומטי של שלומי, ולא רוצה לענות לכם סתם. שלומי יענה לכם כאן בעצמו.';
 export const STOP_TEXT = 'סבבה, עוצרים כאן 🙏 אם תרצו משהו, פשוט כתבו.';
 

@@ -193,22 +193,27 @@ async function routeFlow(env, s, e) {
 
 async function startFlow(env, s, e) {
   if (!e.user_id || !await claimEvent(env, e)) return;
-  const first = flow.stepMessage(0, {});
-  const text = `${flow.INTRO}\n\n${first.text}`;
+  // קודם מציגים את שלומי ושואלים אם רוצים. השאלון מתחיל רק אחרי "כן" (מצב offer)
   try {
     if (e.source === 'comment') {
-      // תשובה פרטית לתגובה: טקסט בלבד. השאלה הראשונה פתוחה, כך שלא צריך כפתורים
-      await meta.sendPrivateReply(env, s.token, s.ig_user_id, e.event_id, { text });
+      // תשובה פרטית לתגובה: טקסט בלבד, בלי כפתורים
+      await meta.sendPrivateReply(env, s.token, s.ig_user_id, e.event_id, { text: `${flow.ABOUT}\n\n${flow.INVITE_COMMENT}` });
       const pub = pickVariant(e.rule.public_reply);
       if (pub) await meta.replyPublicly(env, s.token, e.event_id, fillTemplate(pub, { username: e.username })).catch(() => {});
     } else {
-      await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id, flow.quickReplyMessage({ ...first, text }));
+      await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id, {
+        text: `${flow.ABOUT}\n\n${flow.INVITE_DM}`,
+        quick_replies: [
+          { content_type: 'text', title: faq.YES_TITLE, payload: faq.YES_PAYLOAD },
+          { content_type: 'text', title: faq.ASK_TITLE, payload: faq.ASK_PAYLOAD },
+        ],
+      });
     }
     await env.DB.prepare(
       `INSERT INTO leads (user_id, username, source, step, answers, status, created_at, updated_at)
-       VALUES (?, ?, ?, 0, '{}', 'active', ?, ?)
+       VALUES (?, ?, ?, 0, '{}', 'offer', ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET username = excluded.username, source = excluded.source, step = 0,
-         answers = '{}', status = 'active', last_mid = NULL, created_at = excluded.created_at, updated_at = excluded.updated_at`,
+         answers = '{}', status = 'offer', last_mid = NULL, created_at = excluded.created_at, updated_at = excluded.updated_at`,
     ).bind(e.user_id, e.username, e.source, now(), now()).run();
     await mark(env, { event_id: e.event_id, username: e.username }, 'sent');
   } catch (err) {
@@ -245,9 +250,15 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       return true;
     }
     if (lead.status === 'done') return false;
+    if (payload === faq.ASK_PAYLOAD) {
+      await touch(lead.status);
+      await send({ text: faq.ASK_TEXT });
+      return true;
+    }
     if (payload === faq.YES_PAYLOAD || (lead.status === 'offer' && faq.isYes(text) && !question)) {
       await touch('active');
-      await send(flow.quickReplyMessage(flow.stepMessage(0, {})));
+      const first = flow.stepMessage(0, {});
+      await send(flow.quickReplyMessage({ ...first, text: `${flow.INTRO}\n\n${first.text}` }));
       return true;
     }
     if (lead.status === 'offer' && question) {
