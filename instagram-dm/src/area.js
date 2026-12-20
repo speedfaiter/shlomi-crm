@@ -51,9 +51,10 @@ export function findAge(text) {
 }
 // גילאים (שלומי, דצמבר 2026): קבוצה מגיל 8, אישי מגיל 6, אונליין לקטנים יותר
 export const GROUP_MIN_AGE = 8;
+export const GROUP_MAX_AGE = 12;
 export const PERSONAL_MIN_AGE = 6;
 export const YOUNG_PREFIX = 'לגיל הזה הכי מתאים הליווי האונליין, יחד עם ההורים 🙂\n\n';
-export const NOT_GROUP_TEXT = 'הקבוצות הן מגיל 8 🙂 לגיל הזה מתאים אימון אישי או ליווי אישי, שמתחילים מגיל 6.\n\nרוצים ששלומי יחזור אליכם עם התאמה? השאירו כאן מספר טלפון 🙂';
+export const NOT_GROUP_TEXT = 'הקבוצות הן לגילאי 8 עד 12 🙂 לגיל הזה מתאים אימון אישי או ליווי אישי (מגיל 6 עד 18).\n\nרוצים ששלומי יחזור אליכם עם התאמה? השאירו כאן מספר טלפון 🙂';
 export const ageNumber = (text) => Number(findAge(text) || (/^\s*\d{1,2}\s*$/.test(text || '') ? text.trim() : 0)) || 0;
 export const VIDEO_ASK = 'מעולה! 🙏 כדי ששלומי יתאם איתכם את שיחת הווידאו, השאירו כאן מספר טלפון.';
 export const PHONE_NUDGE = 'מעולה! 🙂 כדי ששלומי יחזור אליכם לתיאום, השאירו כאן מספר טלפון.';

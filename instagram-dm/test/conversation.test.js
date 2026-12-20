@@ -61,14 +61,14 @@ test('a question gets its answer and not the questionnaire', async () => {
   assert.doesNotMatch(out, /שם של הילד/);
   assert.match(out, /מאיפה אתם בארץ/);
   assert.equal(lead().status, 'area');
-  assert.match(await dm('ומאיזה גיל?'), /בקבוצה מגיל 8[\s\S]*מאיפה אתם בארץ/);
+  assert.match(await dm('ומאיזה גיל?'), /בקבוצה לגילאי 8 עד 12[\s\S]*מאיפה אתם בארץ/);
   assert.match(await dm('קדימה'), /בן\/בת כמה/);
 });
 
 test('several questions in one message', async () => {
   const { dm } = setup();
   const out = await dm('כמה אימונים יש, מאיזה גיל ומה צריך להביא?');
-  assert.match(out, /אור עקיבא: שני ורביעי/); assert.match(out, /מגיל 8/); assert.match(out, /מגבת/);
+  assert.match(out, /אור עקיבא: שני ורביעי/); assert.match(out, /לגילאי 8 עד 12/); assert.match(out, /מגבת/);
 });
 
 test('a question in the middle of the questionnaire is not saved as an answer', async () => {
@@ -164,7 +164,7 @@ test('comments: compliments ignored, questions answered, guide unchanged', async
   const { comment } = setup();
   assert.equal(await comment('איזה אימון מהמם 🔥'), '');
   assert.equal(await comment('איפה קנית את החולצה?'), '');
-  assert.match(await comment('כמה עולה האימון?'), /119₪[\s\S]*בלי עלות[\s\S]*מאיפה אתם בארץ/);
+  assert.match(await comment('כמה עולה האימון?'), /119₪[\s\S]*מאיפה אתם בארץ/);
   assert.match(await comment('מדריך'), /התפרצויות/);
 });
 
@@ -443,7 +443,7 @@ test('ages: group from 8, personal from 6, younger -> online', async () => {
   const a = setup();
   await a.dm('פרטים'); await a.dm('כן מכירים'); await a.postback('PICK:group', 'אימון קבוצתי');
   await a.dm('קדימה'); await a.dm('7');
-  assert.match(await a.postback('BRANCH:ntn', 'נתניה'), /הקבוצות הן מגיל 8[\s\S]*טלפון/);
+  assert.match(await a.postback('BRANCH:ntn', 'נתניה'), /הקבוצות הן לגילאי 8 עד 12[\s\S]*טלפון/);
   const b = setup();
   await b.dm('פרטים'); await b.dm('כן מכירים'); await b.postback('PICK:personal', 'אימון אישי');
   await b.dm('נתניה');
@@ -452,5 +452,21 @@ test('ages: group from 8, personal from 6, younger -> online', async () => {
   await c.dm('פרטים'); await c.dm('כן מכירים'); await c.postback('PICK:group', 'אימון קבוצתי');
   await c.dm('נתניה'); await c.dm('9');
   assert.match(await c.postback('BRANCH:ntn', 'נתניה'), /בבן או בבת/);
-  assert.match(await setup().dm('מאיזה גיל אפשר להתחיל?'), /בקבוצה מגיל 8[\s\S]*מגיל 6/);
+  assert.match(await setup().dm('מאיזה גיל אפשר להתחיל?'), /בקבוצה לגילאי 8 עד 12[\s\S]*מגיל 6/);
+});
+
+test("Shlomi's answers 20.12: price without the video call, group 8-12, place of the chosen branch", async () => {
+  const p = await setup().dm('מה המחיר לאימון?');
+  assert.match(p, /119₪/); assert.doesNotMatch(p, /וידאו/);
+  assert.match(await setup().dm('כמה ילדים בקבוצה?'), /4 עד 10/);
+  assert.match(await setup().dm('יש אונליין?'), /מגיל 5[\s\S]*בלי עלות/);
+  const t = setup();
+  await t.dm('פרטים'); await t.dm('כן מכירים'); await t.postback('PICK:group', 'אימון קבוצתי');
+  await t.dm('קדימה'); await t.dm('9'); await t.postback('BRANCH:ntn', 'נתניה'); await t.postback('GENDER:boy', 'בן');
+  const w = await t.dm('איפה זה מתקיים');
+  assert.match(w, /קריית השרון/); assert.doesNotMatch(w, /אור עקיבא|עוד שאלה קטנה/);
+  const o = setup();
+  await o.dm('פרטים'); await o.dm('כן מכירים'); await o.postback('PICK:group', 'אימון קבוצתי');
+  await o.dm('נתניה'); await o.dm('14');
+  assert.match(await o.postback('BRANCH:ntn', 'נתניה'), /לגילאי 8 עד 12/);
 });

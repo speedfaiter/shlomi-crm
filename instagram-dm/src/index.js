@@ -338,7 +338,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   const direct = !payload && findRule(rules.filter((x) => !x.flow), source, null, msg.text);
   if (direct && !(lead.status === 'active' && lead.step >= flow.CHOICE_STEP)) return false;
 
-  const body = payload ? null : faq.answerText(text);
+  const body = payload ? null : faq.answerText(text, { branch: JSON.parse(lead.answers || '{}').branch_key });
   const question = !payload && faq.isQuestion(text);
 
   const answers = JSON.parse(lead.answers || '{}');
@@ -397,7 +397,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   // סוג אימון (קבוצתי או אישי), אחרי שיודעים איזה סניף
   const applyKind = async (kind, branchKey) => {
     const years = area.ageNumber(answers.age || '');
-    if (kind === 'group' && years && years < area.GROUP_MIN_AGE) {
+    if (kind === 'group' && years && (years < area.GROUP_MIN_AGE || years > area.GROUP_MAX_AGE)) {
       await save({ branch_key: branchKey, service: 'אימון אישי (צעיר לקבוצה)' }, 'phone');
       await send({ text: area.NOT_GROUP_TEXT });
       return;
