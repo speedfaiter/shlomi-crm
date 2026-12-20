@@ -288,16 +288,10 @@ async function continueFlow(env, s, userId, msg, source, rules) {
         await send({ text: faq.HUMAN_TEXT });
         return true;
       }
-      const invite = {
-        text: flow.INVITE_DM,
-        quick_replies: [
-          { content_type: 'text', title: faq.YES_TITLE, payload: faq.YES_PAYLOAD },
-          { content_type: 'text', title: faq.ASK_TITLE, payload: faq.ASK_PAYLOAD },
-        ],
-      };
-      await touch('offer');
+      await touch('menu');
+      // מכירים: ישר למסלולים
       if (payload === flow.KNOW_YES.payload || (!payload && faq.isYes(text))) {
-        await send({ ...invite, text: `${flow.KNOWN_TEXT} ${flow.INVITE_DM}` });
+        await send(flow.menuMessage(flow.KNOWN_TEXT));
         return true;
       }
       // לא מכירים (או כל תשובה אחרת): רקע על שלומי, אתר וכתבות, ואז ההצעה
@@ -306,7 +300,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       } catch (e) {
         await send({ text: `${flow.ABOUT}\n${flow.ABOUT_LINKS.map((b) => `${b.title}: ${b.url}`).join('\n')}` });
       }
-      await send(invite);
+      await send(flow.menuMessage());
       return true;
     }
     if (payload === faq.ASK_PAYLOAD) {
@@ -315,9 +309,34 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       return true;
     }
     if (payload === faq.YES_PAYLOAD || (lead.status === 'offer' && faq.isYes(text) && !question)) {
-      await touch('active');
-      const first = flow.stepMessage(0, {});
-      await send(flow.quickReplyMessage({ ...first, text: `${flow.INTRO}\n\n${first.text}` }));
+      await touch('menu');
+      await send(flow.menuMessage());
+      return true;
+    }
+    if (lead.status === 'menu') {
+      const svc = flow.pickService(text, payload);
+      const answers = JSON.parse(lead.answers || '{}');
+      if (svc?.key === 'courses') {
+        await env.DB.prepare('UPDATE leads SET step = ?, answers = ? WHERE user_id = ?')
+          .bind(flow.COURSES_STEP, JSON.stringify({ ...answers, service: svc.title }), userId).run();
+        await touch('active');
+        await send(flow.quickReplyMessage(flow.stepMessage(flow.COURSES_STEP, answers)));
+        return true;
+      }
+      if (svc) {
+        // ההסבר על המסלול, ואז בקשה לטלפון. בלי תשלום
+        await env.DB.prepare('UPDATE leads SET answers = ? WHERE user_id = ?')
+          .bind(JSON.stringify({ ...answers, service: svc.title }), userId).run();
+        await touch('phone');
+        await send({ text: `${svc.text}\n\n${flow.PHONE_ASK}` });
+        return true;
+      }
+      if (payload) return true;
+      // כתבו משהו אחר: שלומי יחזור אליהם בעצמו
+      await env.DB.prepare('UPDATE leads SET answers = ? WHERE user_id = ?')
+        .bind(JSON.stringify({ ...answers, note: text.slice(0, 500) }), userId).run();
+      await touch('phone');
+      await send({ text: question ? faq.HUMAN_TEXT : faq.HANDOFF_TEXT });
       return true;
     }
     if (lead.status === 'offer' && question) {

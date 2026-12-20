@@ -25,6 +25,37 @@ export const QUESTIONS = [
   { key: 'tried', label: 'ניסו לפני', text: 'ניסיתם משהו לפני?', options: ['כן', 'לא'] },
 ];
 
+// המסלולים שמוצעים אחרי ההיכרות. העובדות מהאתר וממה ששלומי מסר
+const SCHEDULE_SHORT = 'בנתניה (שלישי וחמישי) או באור עקיבא (שני ורביעי), 15:00–18:00';
+export const SERVICES = [
+  { key: 'close', title: 'ליווי צמוד אישי', re: /צמוד|מותאם|אונליין|מרחוק|זום/,
+    text: 'ליווי צמוד ומותאם אישית לילד/ה, אונליין מכל הארץ: תוכנית תנועה, ליווי רגשי ושינוי הרגלים בבית, עם קשר יומיומי. מתחילים בשיחת היכרות של 20 דקות, חינם 💻' },
+  { key: 'personal', title: 'אימון אישי', re: /אישי|אחד על אחד|1 על 1/,
+    text: `אימון אישי, אחד על אחד עם שלומי, ${SCHEDULE_SHORT}. כל אימון שעה. התוכנית נבנית לגוף, לגיל ולאופי של הילד/ה, וזה מתאים במיוחד לילד מתבייש, לילד בעודף משקל או לילד שלא מוצא את עצמו בחוגים 💪` },
+  { key: 'emotional', title: 'אימון רגשי', re: /רגש/,
+    text: 'אימון רגשי בשיטת MBTM: ביטחון עצמי, דימוי עצמי, אכילה רגשית והתפרצויות, דרך תנועה ושיחה, עם כלים מעולמות ה-CBT וה-NLP. גם ההורים מקבלים כלים לבית. פנים אל פנים או אונליין 💛' },
+  { key: 'group', title: 'אימון בקבוצה', re: /קבוצ/,
+    text: `קבוצות קטנות של ילדים באותו גיל, ${SCHEDULE_SHORT}. כל אימון שעה. מתאים לילדים שנהנים מחברים ומאווירה 🤸` },
+  { key: 'courses', title: 'קורסים וסדנאות', re: /קורס|סדנ|מדריך/ },
+];
+export const MENU_TEXT = 'מה אתם מחפשים? 🙂';
+export const PHONE_ASK = 'רוצים ששלומי יחזור אליכם עם כל הפרטים? השאירו כאן מספר טלפון, ואם תרצו גם שם וגיל של הילד/ה 🙂';
+
+export function menuMessage(prefix = '') {
+  return {
+    text: prefix ? `${prefix} ${MENU_TEXT}` : MENU_TEXT,
+    quick_replies: [...SERVICES.map((x) => ({ content_type: 'text', title: x.title, payload: `SERVICE:${x.key}` })),
+      { content_type: 'text', title: 'יש לי שאלה', payload: 'ASK' }],
+  };
+}
+
+// כפתור, או מילה מוכרת בטקסט ("אימון אישי לבת שלי")
+export function pickService(text, payload) {
+  if (payload?.startsWith('SERVICE:')) return SERVICES.find((x) => `SERVICE:${x.key}` === payload) || null;
+  if (payload) return null;
+  return SERVICES.find((x) => x.re.test(text || '')) || null;
+}
+
 const CHOICES = {
   talk: { title: 'שיחה עם שלומי', link: 'talk_url', button: 'לוואטסאפ של שלומי',
     text: 'מעולה! שלומי ישמח להכיר אתכם ואת הילד/ה. כתבו לו בוואטסאפ, בלי שום התחייבות 🙂' },
@@ -61,7 +92,7 @@ export const COURSES = [
 ];
 
 export const CHOICE_STEP = QUESTIONS.length;
-const COURSES_STEP = CHOICE_STEP + 1;
+export const COURSES_STEP = CHOICE_STEP + 1;
 
 function choicesFor(answers) {
   const local = /נתניה|אור עקיבא/.test(answers.area || '');
