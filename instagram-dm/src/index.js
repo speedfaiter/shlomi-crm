@@ -219,27 +219,24 @@ function setHandoff(env, userId, username, source, note, phone) {
 
 async function startFlow(env, s, e) {
   if (!e.user_id || !await claimEvent(env, e)) return;
-  // קודם מציגים את שלומי ושואלים אם רוצים. השאלון מתחיל רק אחרי "כן" (מצב offer)
+  // קודם שואלים אם מכירים את שלומי (מצב know). השאלון מתחיל רק אחרי "כן" להצעה (מצב offer)
   try {
     if (e.source === 'comment') {
       // תשובה פרטית לתגובה: טקסט בלבד, בלי כפתורים
-      await meta.sendPrivateReply(env, s.token, s.ig_user_id, e.event_id, { text: `${flow.ABOUT}\n\n${flow.INVITE_COMMENT}` });
+      await meta.sendPrivateReply(env, s.token, s.ig_user_id, e.event_id, { text: flow.KNOW_Q_COMMENT });
       const pub = pickVariant(e.rule.public_reply);
       if (pub) await meta.replyPublicly(env, s.token, e.event_id, fillTemplate(pub, { username: e.username })).catch(() => {});
     } else {
       await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id, {
-        text: `${flow.ABOUT}\n\n${flow.INVITE_DM}`,
-        quick_replies: [
-          { content_type: 'text', title: faq.YES_TITLE, payload: faq.YES_PAYLOAD },
-          { content_type: 'text', title: faq.ASK_TITLE, payload: faq.ASK_PAYLOAD },
-        ],
+        text: flow.KNOW_Q,
+        quick_replies: [flow.KNOW_YES, flow.KNOW_NO].map((o) => ({ content_type: 'text', ...o })),
       });
     }
     await env.DB.prepare(
       `INSERT INTO leads (user_id, username, source, step, answers, status, created_at, updated_at)
-       VALUES (?, ?, ?, 0, '{}', 'offer', ?, ?)
+       VALUES (?, ?, ?, 0, '{}', 'know', ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET username = excluded.username, source = excluded.source, step = 0,
-         answers = '{}', status = 'offer', last_mid = NULL, created_at = excluded.created_at, updated_at = excluded.updated_at`,
+         answers = '{}', status = 'know', last_mid = NULL, created_at = excluded.created_at, updated_at = excluded.updated_at`,
     ).bind(e.user_id, e.username, e.source, now(), now()).run();
     await mark(env, { event_id: e.event_id, username: e.username }, 'sent');
   } catch (err) {
@@ -285,6 +282,33 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       return true;
     }
     if (lead.status === 'done') return false;
+    if (lead.status === 'know' && !(payload && payload !== flow.KNOW_YES.payload && payload !== flow.KNOW_NO.payload)) {
+      if (question && !body) {
+        await touch('phone');
+        await send({ text: faq.HUMAN_TEXT });
+        return true;
+      }
+      const invite = {
+        text: flow.INVITE_DM,
+        quick_replies: [
+          { content_type: 'text', title: faq.YES_TITLE, payload: faq.YES_PAYLOAD },
+          { content_type: 'text', title: faq.ASK_TITLE, payload: faq.ASK_PAYLOAD },
+        ],
+      };
+      await touch('offer');
+      if (payload === flow.KNOW_YES.payload || (!payload && faq.isYes(text))) {
+        await send({ ...invite, text: `${flow.KNOWN_TEXT} ${flow.INVITE_DM}` });
+        return true;
+      }
+      // לא מכירים (או כל תשובה אחרת): רקע על שלומי, אתר וכתבות, ואז ההצעה
+      try {
+        await meta.sendMessage(env, s.token, s.ig_user_id, userId, meta.buttonsMessage(flow.ABOUT, flow.ABOUT_LINKS));
+      } catch (e) {
+        await send({ text: `${flow.ABOUT}\n${flow.ABOUT_LINKS.map((b) => `${b.title}: ${b.url}`).join('\n')}` });
+      }
+      await send(invite);
+      return true;
+    }
     if (payload === faq.ASK_PAYLOAD) {
       await touch(lead.status);
       await send({ text: faq.ASK_TEXT });

@@ -71,6 +71,7 @@ test('several questions in one message', async () => {
 test('a question in the middle of the questionnaire is not saved as an answer', async () => {
   const { dm, lead } = setup();
   assert.match(await dm('אשמח לפרטים'), /העוזר של שלומי/);
+  await dm('כן מכירים');
   assert.match(await dm('כן'), /מה השם של הילד/);
   const out = await dm('כמה זה עולה?');
   assert.match(out, /119₪/); assert.match(out, /מה השם של הילד/);
@@ -100,16 +101,30 @@ test('full questionnaire still works', async () => {
   assert.equal(lead().status, 'done');
 });
 
-test('first contact introduces Shlomi, asks no questions and names no price', async () => {
-  const { dm, comment, lead } = setup();
+test('first contact asks if they know Shlomi; "not yet" gets background, site and TV links', async () => {
+  const { dm, lead, sent } = setup();
   const out = await dm('פרטים');
-  assert.match(out, /העוזר של שלומי חן[\s\S]*990 משפחות[\s\S]*בלי שום התחייבות/);
+  assert.match(out, /העוזר של שלומי חן[\s\S]*מכירים את שלומי/);
   assert.doesNotMatch(out, /₪|תשלום|מה השם/);
+  assert.deepEqual(sent.at(-1).quick_replies.map((q) => q.title), ['כן, מכירים', 'עוד לא']);
+  assert.equal(lead().status, 'know');
+  const about = await dm('עוד לא', 'KNOW_NO');
+  assert.match(about, /990 משפחות[\s\S]*בטלוויזיה[\s\S]*בלי שום התחייבות/);
+  const buttons = sent.at(-2).attachment.payload.buttons.map((b) => b.url);
+  assert.ok(buttons.includes('https://shlomichen.com/'));
+  assert.ok(buttons.some((u) => u.includes('youtube.com')));
   assert.equal(lead().status, 'offer');
-  assert.match(await dm('יש לי שאלה', 'ASK'), /כתבו לי את השאלה/);
+  assert.match(await dm('כן', 'START_FLOW'), /מה השם של הילד/);
+});
+
+test('"yes, we know him" skips the background', async () => {
+  const { dm } = setup();
+  await dm('פרטים');
+  const out = await dm('כן מכירה');
+  assert.match(out, /כיף לשמוע/); assert.doesNotMatch(out, /990/);
   const c = setup();
   const pr = await c.comment('אשמח לפרטים על אימונים');
-  assert.match(pr, /העוזר של שלומי[\s\S]*כתבו לי כאן "כן"/); assert.doesNotMatch(pr, /₪|מה השם/);
+  assert.match(pr, /מכירים את שלומי[\s\S]*"עוד לא"/); assert.doesNotMatch(pr, /₪|מה השם/);
 });
 
 test('the softest step, a talk with Shlomi, is offered first', async () => {
