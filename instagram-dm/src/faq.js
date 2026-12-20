@@ -35,7 +35,18 @@ export const YES_PAYLOAD = 'START_FLOW';
 export const ASK_TITLE = 'יש לי שאלה';
 export const ASK_PAYLOAD = 'ASK';
 export const ASK_TEXT = 'בשמחה 🙂 כתבו לי את השאלה.';
-export const HUMAN_TEXT = 'שאלה טובה 🙏 אני העוזר האוטומטי של שלומי, ולא רוצה לענות לכם סתם. שלומי יענה לכם כאן בעצמו.';
+export const HUMAN_TEXT = 'שאלה טובה 🙏 אני העוזר האוטומטי של שלומי, ולא רוצה לענות לכם סתם. שלומי יחזור אליכם בעצמו. אם נוח, השאירו כאן מספר טלפון ושלומי יתקשר.';
+// מי שכתב הודעה אישית ומפורטת רוצה בן אדם, לא שאלון
+export const PERSONAL_TEXT = 'תודה שכתבתם ושיתפתם 🙏 כאן העוזר של שלומי. ההודעה שלכם עוברת לשלומי, והוא יחזור אליכם בעצמו.\n\nאם נוח, השאירו כאן מספר טלפון ושלומי יתקשר 🙂';
+export const HANDOFF_TEXT = 'הבנתי 🙏 שלומי יחזור אליכם בעצמו עם כל הפרטים, בלי שום התחייבות. אם נוח, השאירו כאן מספר טלפון ושלומי יתקשר.';
+export const PHONE_THANKS = 'תודה! 🙏 שלומי יחזור אליכם בהקדם.';
+
+const PHONE = /(?:\+?972[-\s]?|0)(?:[23489]|5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}/;
+export function findPhone(text) {
+  const m = (text || '').match(PHONE);
+  return m ? m[0].replace(/[-\s]/g, '') : null;
+}
+export const isPersonal = (text) => normalize(text).split(' ').filter(Boolean).length >= 12;
 export const STOP_TEXT = 'סבבה, עוצרים כאן 🙏 אם תרצו משהו, פשוט כתבו.';
 
 const GREETING = /^(היי|הי|שלום|אהלן|בוקר טוב|ערב טוב|צהריים טובים|סליחה|תגיד|תגידי|תגידו|רציתי לשאול|רציתי לדעת|שאלה)\s+/;

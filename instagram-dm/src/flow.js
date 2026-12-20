@@ -80,18 +80,24 @@ export function isOption(step, answers, text) {
 // מקבלים תשובה ומחזירים את השלב הבא, או את ההודעה האחרונה כשהשאלון נגמר
 export function answer(step, answers, text, settings) {
   const next = { ...answers };
+  // בחירה נקלטת רק מכפתור או מתשובה קצרה. משפט כמו "לא ישר לשלם על אימון היכרות" הוא לא בחירה
+  const short = text.trim().split(/\s+/).length <= 4;
   if (step < QUESTIONS.length) {
     next[QUESTIONS[step].key] = text.slice(0, 200);
     return { step: step + 1, answers: next, done: false };
   }
   if (step === COURSES_STEP) {
-    const c = pickBy(COURSES, text) || COURSES[COURSES.length - 1];
+    const c = short ? pickBy(COURSES, text) : null;
+    // כתבו משהו שהוא לא אחת האפשרויות: שלומי עונה בעצמו
+    if (!c) return { handoff: true, step, answers: { ...next, note: text.slice(0, 500) } };
     next.choice = c.title;
     return { step: step + 1, answers: next, done: true, final: { text: c.text, button: { url: c.url, title: c.button } } };
   }
   const keys = choicesFor(answers);
-  const key = keys.find((k) => text.includes(CHOICES[k].title) || /קורס|מדריך/.test(text) && k === 'courses'
-    || text.includes(CHOICES[k].title.split(' ')[0])) || keys[0];
+  const key = short && keys.find((k) => text.includes(CHOICES[k].title) || /קורס|מדריך/.test(text) && k === 'courses'
+    || text.includes(CHOICES[k].title.split(' ')[0]));
+  // לא בוחרים בשבילם, ובטח לא תשלום: מי שכתב משהו אחר מקבל את שלומי
+  if (!key) return { handoff: true, step, answers: { ...next, note: text.slice(0, 500) } };
   if (key === 'courses') return { step: COURSES_STEP, answers: next, done: false };
   const c = CHOICES[key];
   next.choice = c.title;

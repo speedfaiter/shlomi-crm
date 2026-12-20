@@ -124,8 +124,8 @@ test('the softest step, a talk with Shlomi, is offered first', async () => {
 test('unknown question: honest handoff, then the bot stays quiet', async () => {
   const { dm, lead } = setup();
   await dm('פרטים'); await dm('כן', 'START_FLOW');
-  assert.match(await dm('האם צריך אישור מרופא?'), /שלומי יענה לכם כאן/);
-  assert.equal(lead().status, 'waiting');
+  assert.match(await dm('האם צריך אישור מרופא?'), /שלומי יחזור אליכם/);
+  assert.equal(lead().status, 'phone');
   assert.equal(await dm('אוקיי תודה על האימון'), '');
 });
 
@@ -166,4 +166,27 @@ test('routing decisions', () => {
   ]) assert.equal(decide(text, kw).action, action, text);
   assert.ok(!isQuestion('נועם')); assert.ok(!isQuestion('ביטחון עצמי'));
   assert.deepEqual(findTopics('בן כמה צריך להיות?').map((x) => x.key), ['age']);
+});
+
+test("Maya's conversation: a detailed message goes to Shlomi, not to a questionnaire or payment", async () => {
+  const { dm, lead } = setup();
+  const out = await dm('היי שלומי, שמי מאיה, אני מחפשת לווי כושר ותזונה לבת שלי בת ה9 . אני מחפשת לווי אישי ולא בקבוצה והגעתי אלייך דרך חיפוש שעשיתי באינטרנט. אנחנו גרים בנתניה ואשמח לקבל פרטים וכמובן עלויות 🙏🏻');
+  assert.match(out, /יחזור אליכם[\s\S]*מספר טלפון/);
+  assert.doesNotMatch(out, /מה השם|₪|תשלום/);
+  assert.match(JSON.parse(lead().answers).note, /בת ה9/);
+  assert.match(await dm('מאיה 0526771120'), /שלומי יחזור אליכם בהקדם/);
+  assert.equal(JSON.parse(lead().answers).phone, '0526771120');
+  assert.equal(lead().status, 'waiting');
+  assert.equal(await dm('תודה'), '');
+});
+
+test('free text at the last step goes to Shlomi, never to payment', async () => {
+  const { dm, lead } = setup();
+  await dm('פרטים'); await dm('כן', 'START_FLOW'); await dm('אריאל'); await dm('9'); await dm('כושר ומשקל', 'כושר ומשקל');
+  await dm('נתניה והסביבה', 'נתניה והסביבה'); await dm('לא', 'לא');
+  const out = await dm('לקבל פרטים. עלויות במה זה כרוך. לא ישר לשלם על אימון היכרות. מי המדריך וכו');
+  assert.match(out, /שלומי יחזור אליכם בעצמו/);
+  assert.doesNotMatch(out, /תשלום|119/);
+  assert.equal(lead().status, 'phone');
+  assert.match(JSON.parse(lead().answers).note, /לא ישר לשלם/);
 });

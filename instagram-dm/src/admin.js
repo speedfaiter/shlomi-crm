@@ -181,13 +181,15 @@ export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaE
   <div class="card">
     <h2>לידים מהשאלון</h2>
     ${leads.length ? `<table>
-      <tr><td><strong>מי</strong></td>${QUESTIONS.map((q) => `<td><strong>${q.label}</strong></td>`).join('')}<td><strong>בחירה</strong></td><td></td></tr>
+      <tr><td><strong>מי</strong></td>${QUESTIONS.map((q) => `<td><strong>${q.label}</strong></td>`).join('')}<td><strong>בחירה</strong></td><td><strong>טלפון</strong></td><td><strong>מה כתבו</strong></td><td></td></tr>
       ${leads.map((l) => {
         const a = JSON.parse(l.answers || '{}');
         return `<tr>
-          <td>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}<div class="hint">${{ done: 'הושלם', offer: 'שאל שאלה', waiting: 'מחכה לך' }[l.status] || 'באמצע'}</div></td>
+          <td>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}<div class="hint">${{ done: 'הושלם', offer: 'שאל שאלה', waiting: 'מחכה לך', phone: 'מחכה לך (בלי טלפון)' }[l.status] || 'באמצע'}</div></td>
           ${QUESTIONS.map((q) => `<td>${esc(a[q.key] || '')}</td>`).join('')}
           <td>${esc(a.choice || '')}</td>
+          <td><bdi dir="ltr">${esc(a.phone || '')}</bdi></td>
+          <td>${esc(a.note || '')}</td>
           <td><form method="post"><input type="hidden" name="action" value="delete_lead"><input type="hidden" name="user_id" value="${esc(l.user_id)}"><button class="ghost" onclick="return confirm('למחוק את הליד?')">מחיקה</button></form></td>
         </tr>`;
       }).join('')}</table>` : '<p class="empty">עוד אין לידים.</p>'}

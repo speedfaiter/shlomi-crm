@@ -158,6 +158,7 @@ async function claimEvent(env, e) {
 // מילה של השאלון הופיעה. שאלה מקבלת תשובה, בקשה לפרטים פותחת שאלון, ומילה אגבית לא מפעילה כלום
 async function routeFlow(env, s, e) {
   if (!e.user_id) return;
+  if (faq.isPersonal(e.text)) return handOff(env, s, e);
   const d = faq.decide(e.text, e.rule.keyword);
   console.log('route', d.action);
   if (d.action === 'flow') return startFlow(env, s, e);
@@ -183,12 +184,37 @@ async function routeFlow(env, s, e) {
          VALUES (?, ?, ?, 0, '{}', ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
          WHERE leads.status NOT IN ('active', 'done')`,
-      ).bind(e.user_id, e.username, e.source, offer ? 'offer' : 'waiting', now(), now()).run();
+      ).bind(e.user_id, e.username, e.source, offer ? 'offer' : 'phone', now(), now()).run();
     }
     await mark(env, { event_id: e.event_id, username: e.username }, 'sent');
   } catch (err) {
     await mark(env, { event_id: e.event_id, username: e.username, attempts: 1 }, 'failed', err.message);
   }
+}
+
+// הודעה אישית ומפורטת: תודה, ושלומי חוזר בעצמו. ההודעה נשמרת בליד כדי שלא ישאלו שוב מה כבר נכתב
+async function handOff(env, s, e) {
+  if (!await claimEvent(env, e)) return;
+  const msg = { text: faq.PERSONAL_TEXT };
+  try {
+    if (e.source === 'comment') await meta.sendPrivateReply(env, s.token, s.ig_user_id, e.event_id, msg);
+    else await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id, msg);
+    await setHandoff(env, e.user_id, e.username, e.source, (e.text || '').slice(0, 500), faq.findPhone(e.text));
+    await mark(env, { event_id: e.event_id, username: e.username }, 'sent');
+  } catch (err) {
+    await mark(env, { event_id: e.event_id, username: e.username, attempts: 1 }, 'failed', err.message);
+  }
+}
+
+// ליד שמחכה לשלומי: phone = עוד לא השאיר טלפון, waiting = השאיר (או ביקש שיעצרו)
+function setHandoff(env, userId, username, source, note, phone) {
+  return env.DB.prepare(
+    `INSERT INTO leads (user_id, username, source, step, answers, status, created_at, updated_at)
+     VALUES (?1, ?2, ?3, 0, json_object('note', ?4, 'phone', ?5), ?6, ?7, ?7)
+     ON CONFLICT(user_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at,
+       answers = json_set(json_set(leads.answers, '$.note', coalesce(?4, json_extract(leads.answers, '$.note'))),
+         '$.phone', coalesce(?5, json_extract(leads.answers, '$.phone')))`,
+  ).bind(userId, username || '', source, note, phone, phone ? 'waiting' : 'phone', now()).run();
 }
 
 async function startFlow(env, s, e) {
@@ -235,6 +261,15 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   const touch = (status) => env.DB.prepare('UPDATE leads SET status = ?, last_mid = ?, updated_at = ? WHERE user_id = ?')
     .bind(status, msg.mid, now(), userId).run();
 
+  // השאירו טלפון: שומרים ומודים
+  const phone = !payload && faq.findPhone(text);
+  if (phone && lead.status !== 'done') {
+    await setHandoff(env, userId, lead.username, lead.source, null, phone);
+    await touch('waiting');
+    await send({ text: faq.PHONE_THANKS });
+    return true;
+  }
+
   // ביקשו מדריך או מתכון: החוק הרגיל שולח אותם גם באמצע שיחה.
   // בשלב בחירת המסלול "מדריך" הוא תשובה, ולכן שם ממשיכים בשאלון
   const direct = !payload && findRule(rules.filter((x) => !x.flow), source, null, msg.text);
@@ -262,12 +297,12 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       return true;
     }
     if (lead.status === 'offer' && question) {
-      await touch('waiting');
+      await touch('phone');
       await send({ text: faq.HUMAN_TEXT });
       return true;
     }
     // שלומי ממשיך את השיחה בעצמו: הבוט לא מתערב עם שאלון
-    return lead.status === 'waiting';
+    return ['waiting', 'phone'].includes(lead.status);
   }
 
   if (!payload && faq.isStop(text)) {
@@ -278,7 +313,7 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   // שאלה באמצע השאלון היא לא תשובה: עונים עליה, ונשארים באותו שלב
   if (question && !flow.isOption(lead.step, JSON.parse(lead.answers || '{}'), text)) {
     if (!body) {
-      await touch('waiting');
+      await touch('phone');
       await send({ text: faq.HUMAN_TEXT });
       return true;
     }
@@ -288,6 +323,12 @@ async function continueFlow(env, s, userId, msg, source, rules) {
     return true;
   }
   const r = flow.answer(lead.step, JSON.parse(lead.answers || '{}'), text, s);
+  if (r.handoff) {
+    await env.DB.prepare('UPDATE leads SET answers = ? WHERE user_id = ?').bind(JSON.stringify(r.answers), userId).run();
+    await touch('phone');
+    await send({ text: faq.HANDOFF_TEXT });
+    return true;
+  }
   let username = lead.username;
   if (!username) username = await meta.getUsername(env, s.token, userId).catch(() => '');
   await env.DB.prepare(
