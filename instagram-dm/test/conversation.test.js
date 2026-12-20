@@ -475,3 +475,9 @@ test('no commitment', async () => {
   assert.match(await setup().dm('יש התחייבות?'), /אין התחייבות/);
   assert.match(await setup().dm('אפשר להפסיק מתי שרוצים?'), /אין התחייבות/);
 });
+
+test('"are you training kids" without a question mark gets an answer', async () => {
+  for (const q of ['שלום אתם מאמנים ילדים', 'אתה מאמן ילדים', 'אתם עובדים עם נוער']) {
+    assert.match(await setup().dm(q), /יש אימונים וליווי לילדים ולנוער[\s\S]*מאיפה אתם בארץ/, q);
+  }
+});
