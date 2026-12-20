@@ -16,10 +16,8 @@ export const KNOW_NO = { title: 'עוד לא, ספרו לי', payload: 'KNOW_NO'
 export const KNOWN_TEXT = 'כיף לשמוע 🙂';
 // קצר: שני משפטים ושני קישורים, ובאותה הודעה שאלה אחת שממשיכה את השיחה
 export const ABOUT = 'שלומי חן, "מוביל ילדים להצלחה", מלווה ילדים ונוער בגילאי 5–18 בשיטת MBTM: תנועה, רגש והרגלים טובים בבית. יותר מ-990 משפחות כבר עברו איתו את הדרך 💪';
-export const ABOUT_LINKS = [
-  { type: 'web_url', title: 'לאתר של שלומי', url: 'https://shlomichen.com/' },
-  { type: 'web_url', title: 'הכתבה בערוץ 12', url: 'https://www.youtube.com/watch?v=pPiK0GTGZSQ' },
-];
+// תמונה של שלומי (מהאתר) שנשלחת לפני הרקע, בלי קישורים שמוציאים מהשיחה
+export const ABOUT_IMAGE = 'https://shlomichen.com/assets/shlomi-hero.png';
 export const INVITE_DM = 'רוצים לספר לי קצת על הילד/ה, כדי שנבין במה אפשר לעזור? בלי שום התחייבות 🙂';
 export const INVITE_COMMENT = 'רוצים לספר לי קצת על הילד/ה, כדי שנבין במה אפשר לעזור? כתבו לי כאן "כן", או פשוט שאלו כל שאלה. בלי שום התחייבות 🙂';
 export const INTRO = 'תודה! 🙏 כמה שאלות קצרות, כדי ששלומי יבין איך הכי נכון לעזור.';

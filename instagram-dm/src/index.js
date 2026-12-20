@@ -493,13 +493,13 @@ async function continueFlow(env, s, userId, msg, source, rules) {
         await send({ text: `${flow.KNOWN_TEXT} ${area.AREA_Q}` });
         return true;
       }
-      // לא מכירים: שני משפטים על שלומי, שני קישורים, ובאותה הודעה השאלה
-      const aboutText = `${flow.ABOUT}\n\n${area.AREA_Q}`;
+            // תמונה של שלומי, ואז רקע קצר והשאלה. בלי קישורים: ההורה נשאר בשיחה
       try {
-        await meta.sendMessage(env, s.token, s.ig_user_id, userId, meta.buttonsMessage(aboutText, flow.ABOUT_LINKS));
+        await meta.sendMessage(env, s.token, s.ig_user_id, userId, { attachment: { type: 'image', payload: { url: flow.ABOUT_IMAGE } } });
       } catch (e) {
-        await send({ text: `${aboutText}\n${flow.ABOUT_LINKS.map((b) => `${b.title}: ${b.url}`).join('\n')}` });
+        console.error('about image', e.message);
       }
+      await send({ text: `${flow.ABOUT}\n\n${area.AREA_Q}` });
       return true;
     }
     if (payload === faq.ASK_PAYLOAD) {

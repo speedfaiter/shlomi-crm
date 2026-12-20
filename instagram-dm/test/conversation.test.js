@@ -104,7 +104,7 @@ test('full questionnaire still works', async () => {
   assert.equal(lead().status, 'done');
 });
 
-test('first contact asks if they know Shlomi; "not yet" gets background, site and TV links', async () => {
+test('first contact asks if they know Shlomi; "not yet" gets a photo and short background, no links', async () => {
   const { dm, lead, sent } = setup();
   const out = await dm('פרטים');
   assert.match(out, /העוזר של שלומי חן[\s\S]*מכירים את שלומי/);
@@ -113,10 +113,8 @@ test('first contact asks if they know Shlomi; "not yet" gets background, site an
   assert.equal(lead().status, 'know');
   const about = await dm('עוד לא', 'KNOW_NO');
   assert.match(about, /990 משפחות[\s\S]*מאיפה אתם בארץ/);
-  assert.equal(about.split('###').length, 1); // הודעה אחת בלבד
-  const buttons = sent.at(-1).attachment.payload.buttons.map((b) => b.url);
-  assert.ok(buttons.includes('https://shlomichen.com/'));
-  assert.ok(buttons.some((u) => u.includes('youtube.com')));
+  assert.equal(sent.at(-2).attachment.type, 'image'); // תמונה של שלומי
+  assert.equal(sent.at(-1).attachment, undefined); // בלי קישורים שמוציאים מהשיחה
   assert.equal(lead().status, 'area');
 });
 
