@@ -131,7 +131,7 @@ async function handleEvents(payload, env) {
       if (await continueFlow(env, s, m.sender.id, msg, source, rules)) continue;
       let rule = findRule(rules, source, null, msg.text);
       // שאלה מוכרת בלי מילת מפתח ("באיזה ערים?"): מטפלים בה כמו בחוק של הפניות לפרטים
-      if (!rule && faq.isQuestion(msg.text) && (faq.answerText(msg.text) || faq.asksLocation(msg.text))) {
+      if (!rule && ((faq.isQuestion(msg.text) && (faq.answerText(msg.text) || faq.asksLocation(msg.text))) || faq.isSensitive(msg.text))) {
         rule = rules.find((r) => r.flow && (r.source || 'comment') === source) || null;
       }
       if (rule?.flow) {
@@ -177,6 +177,7 @@ async function routeFlow(env, s, e) {
   if (d.action === 'ignore') return;
   // שאלה בתגובה שאין לנו תשובה עליה: משאירים לשלומי לענות בתגובות
   if (d.action === 'human' && e.source === 'comment') return;
+  if (d.action === 'sensitive') return handOff(env, s, e, faq.SENSITIVE_TEXT);
   if (!await claimEvent(env, e)) return;
   if (d.action === 'answer') {
     const known = await env.DB.prepare('SELECT status, answers FROM leads WHERE user_id = ?').bind(e.user_id).first();
@@ -239,9 +240,9 @@ function setStatus(env, userId, username, source, status) {
 }
 
 // הודעה אישית ומפורטת: תודה, ושלומי חוזר בעצמו. ההודעה נשמרת בליד כדי שלא ישאלו שוב מה כבר נכתב
-async function handOff(env, s, e) {
+async function handOff(env, s, e, text = faq.PERSONAL_TEXT) {
   if (!await claimEvent(env, e)) return;
-  const msg = { text: faq.PERSONAL_TEXT };
+  const msg = { text };
   try {
     if (e.source === 'comment') await meta.sendPrivateReply(env, s.token, s.ig_user_id, e.event_id, msg);
     else await meta.sendMessage(env, s.token, s.ig_user_id, e.user_id, msg);
@@ -325,6 +326,13 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   const answers = JSON.parse(lead.answers || '{}');
   const save = (extra, status) => env.DB.prepare('UPDATE leads SET answers = ?, status = ?, last_mid = ?, updated_at = ? WHERE user_id = ?')
     .bind(JSON.stringify({ ...answers, ...extra }), status, msg.mid, now(), userId).run();
+
+  // נושא אישי ורגיש באמצע שיחה: שלומי עונה בעצמו
+  if (!payload && faq.isSensitive(text) && !['active', 'waiting'].includes(lead.status) && !(lead.status === 'phone' && answers.sensitive)) {
+    await save({ note: text.slice(0, 500), sensitive: 1 }, 'phone');
+    await send({ text: faq.SENSITIVE_TEXT });
+    return true;
+  }
 
   // מאיפה אתם ← גיל ← סניף קרוב או אונליין
   const sendOnline = async (prefix, extra) => {

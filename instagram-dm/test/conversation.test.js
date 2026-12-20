@@ -68,7 +68,7 @@ test('a question gets its answer and not the questionnaire', async () => {
 test('several questions in one message', async () => {
   const { dm } = setup();
   const out = await dm('כמה אימונים יש, מאיזה גיל ומה צריך להביא?');
-  assert.match(out, /אור עקיבא: שני ורביעי/); assert.match(out, /5 עד 18/); assert.match(out, /להביא/);
+  assert.match(out, /אור עקיבא: שני ורביעי/); assert.match(out, /5 עד 18/); assert.match(out, /מגבת/);
 });
 
 test('a question in the middle of the questionnaire is not saved as an answer', async () => {
@@ -181,7 +181,7 @@ test('routing decisions', () => {
   for (const [text, action] of [
     ['אימון', 'flow'], ['אפשר פרטים?', 'flow'], ['רוצה אימון לבן שלי', 'flow'], ['אפשר להצטרף לאימון?', 'flow'],
     ['נתניה', 'flow'], ['מחיר', 'answer'], ['איפה?', 'answer'], ['יש אונליין?', 'answer'], ['כמה אימונים יש לך', 'answer'],
-    ['הבן שלי עולה במשקל', 'ignore'], ['תודה על האימון היום', 'ignore'], ['האימון מתאים לאסתמה?', 'human'],
+    ['הבן שלי עולה במשקל', 'sensitive'], ['תודה על האימון היום', 'ignore'], ['האימון מתאים לאסתמה?', 'sensitive'], ['צריך אישור מרופא?', 'sensitive'], ['אפשר להגיע עם אח קטן?', 'human'],
     ['מה אתה צריך לאימון', 'answer'], ['איזה אימון מדהים', 'ignore'], ['איזה ימים יש אימונים', 'answer'],
   ]) assert.equal(decide(text, kw).action, action, text);
   assert.ok(!isQuestion('נועם')); assert.ok(!isQuestion('ביטחון עצמי'));
@@ -325,4 +325,23 @@ test('asked for a phone, wrote something else: a gentle reminder, at most twice'
   assert.equal(JSON.parse(lead().answers).service, 'אימון בקבוצה');
   assert.equal(await dm('?'), '');
   assert.match(await dm('0521234567'), /יחזור אליכם בהקדם/);
+});
+
+test('what to bring, the Netanya address when asked, and sensitive topics go to Shlomi', async () => {
+  const a = setup();
+  assert.match(await a.dm('מה צריך להביא לאימון?'), /מגבת, בקבוק מים ותלבושת ספורטיבית/);
+  const b = setup();
+  const n = await b.dm('איפה אתם בנתניה?');
+  assert.match(n, /אייקון פיטנס, קניון נעימי[\s\S]*בן\/בת כמה/);
+  const c = setup();
+  assert.doesNotMatch(await c.dm('איפה אתם?'), /אייקון/);
+  for (const t of ['הבן שלי מתבייש, זה מתאים לו?', 'הבת שלי בעודף משקל', 'יש לו הפרעת קשב, זה בסדר?']) {
+    const d = setup();
+    assert.match(await d.dm(t), /שלומי חן רוצה להתייחס אליו בעצמו[\s\S]*מספר טלפון/, t);
+    assert.equal(d.lead().status, 'phone');
+    assert.match(await d.dm('0521234567'), /יחזור אליכם בהקדם/);
+  }
+  const e = setup();
+  await e.dm('איפה אתם?'); await e.dm('קדימה');
+  assert.match(await e.dm('הוא מתבייש מאוד'), /שלומי חן רוצה להתייחס/);
 });
