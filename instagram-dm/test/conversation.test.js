@@ -57,7 +57,7 @@ function setup() {
 test('a question gets its answer and not the questionnaire', async () => {
   const { dm, lead, begin } = setup();
   const out = await dm('היי, כמה אימונים יש בשבוע?');
-  assert.match(out, /נתניה: שלישי וחמישי, 15:00 עד 18:00/);
+  assert.match(out, /נתניה: שלישי וחמישי. בנות 16:00 עד 17:00, בנים 17:00 עד 18:00/);
   assert.doesNotMatch(out, /שם של הילד/);
   assert.match(out, /מאיפה אתם בארץ/);
   assert.equal(lead().status, 'area');
