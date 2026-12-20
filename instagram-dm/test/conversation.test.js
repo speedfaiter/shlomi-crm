@@ -179,7 +179,7 @@ test('routing decisions', () => {
   for (const [text, action] of [
     ['אימון', 'flow'], ['אפשר פרטים?', 'flow'], ['רוצה אימון לבן שלי', 'flow'], ['אפשר להצטרף לאימון?', 'flow'],
     ['נתניה', 'flow'], ['מחיר', 'answer'], ['איפה?', 'answer'], ['יש אונליין?', 'answer'], ['כמה אימונים יש לך', 'answer'],
-    ['הבן שלי עולה במשקל', 'sensitive'], ['תודה על האימון היום', 'ignore'], ['האימון מתאים לאסתמה?', 'sensitive'], ['צריך אישור מרופא?', 'sensitive'], ['אפשר להגיע עם אח קטן?', 'human'],
+    ['הבן שלי עולה במשקל', 'sensitive'], ['תודה על האימון היום', 'ignore'], ['האימון מתאים לאסתמה?', 'sensitive'], ['צריך אישור מרופא?', 'sensitive'], ['אפשר להגיע עם אח קטן?', 'answer'], ['הילד שלי עם עודף משקל, איך אתה יכול לעזור?', 'answer'], ['יש לו הפרעת קשב, זה מתאים?', 'sensitive'],
     ['מה אתה צריך לאימון', 'answer'], ['איזה אימון מדהים', 'ignore'], ['איזה ימים יש אימונים', 'answer'],
   ]) assert.equal(decide(text, kw).action, action, text);
   assert.ok(!isQuestion('נועם')); assert.ok(!isQuestion('ביטחון עצמי'));
@@ -335,7 +335,7 @@ test('what to bring, the Netanya address when asked, and sensitive topics go to 
   assert.match(n, /בקריית השרון[\s\S]*אחרי ההרשמה[\s\S]*בן\/בת כמה/); assert.doesNotMatch(n, /קניון|אייקון|לנטוס/);
   const c = setup();
   assert.doesNotMatch(await c.dm('איפה אתם?'), /אייקון/);
-  for (const t of ['הבן שלי מתבייש, זה מתאים לו?', 'הבת שלי בעודף משקל', 'יש לו הפרעת קשב, זה בסדר?']) {
+  for (const t of ['הבת שלי בעודף משקל', 'יש לו הפרעת קשב, זה בסדר?', 'אני רוצה הנחה']) {
     const d = setup();
     assert.match(await d.dm(t), /שלומי חן רוצה להתייחס אליו בעצמו[\s\S]*מספר טלפון/, t);
     assert.equal(d.lead().status, 'phone');
@@ -400,4 +400,26 @@ test('the choice after the intro: group -> area -> age -> branch -> gender -> ho
   await c.dm('פרטים'); await c.dm('כן מכירים');
   const cc = await c.dm('קורסים', 'PICK:courses');
   assert.ok(cc.length > 0); assert.equal(c.lead().status, 'active');
+});
+
+test("Shlomi's prepared answers: general questions get his answer, then the next step", async () => {
+  const cases = [
+    ['הבן שלי מתבייש, זה מתאים לו?', /ביטחון עצמי, חברים/],
+    ['הילדה עם עודף משקל, איך אתה יכול לעזור?', /אתם לא לבד[\s\S]*בלי שיפוטיות/],
+    ['כמה זמן לוקח לראות שינוי במשקל?', /לא מבטיח מספרים/],
+    ['זה כולל תזונה?', /בלי דיאטות קיצוניות/],
+    ['איך זה עובד?', /שיחת היכרות קצרה/],
+    ['מה עושים באימון?', /חימום/],
+    ['אפשר לבוא עם אח?', /אחים מתאמנים יחד/],
+    ['כמה ילדים בקבוצה?', /הקבוצות קטנות/],
+    ['איך נרשמים?', /מתחילים באימון היכרות/],
+    ['כמה זמן התהליך?', /90 יום/],
+  ];
+  for (const [q, re] of cases) {
+    const t = setup();
+    const out = await t.dm(q);
+    assert.match(out, re, q);
+    assert.doesNotMatch(out, /שלומי חן רוצה להתייחס/, q);
+  }
+  assert.doesNotMatch(await setup().dm('כמה זמן התהליך?'), /כל אימון נמשך שעה/);
 });
