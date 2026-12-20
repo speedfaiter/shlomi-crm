@@ -470,3 +470,8 @@ test("Shlomi's answers 20.12: price without the video call, group 8-12, place of
   await o.dm('נתניה'); await o.dm('14');
   assert.match(await o.postback('BRANCH:ntn', 'נתניה'), /לגילאי 8 עד 12/);
 });
+
+test('no commitment', async () => {
+  assert.match(await setup().dm('יש התחייבות?'), /אין התחייבות/);
+  assert.match(await setup().dm('אפשר להפסיק מתי שרוצים?'), /אין התחייבות/);
+});
