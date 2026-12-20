@@ -282,3 +282,14 @@ test('area classification', async () => {
   for (const t of ['תל אביב', 'מחיפה', 'ירושלים', 'באר שבע', 'גרים בחו"ל']) assert.equal(classify(t), 'far', t);
   assert.equal(classify('כפר קטן'), 'unknown');
 });
+
+test('replies "1", "2" or "3" to the gift message get no answer from the bot', async () => {
+  const { dm, lead } = setup();
+  for (const t of ['1', '2', '3', '1 🙏', '2.']) assert.equal(await dm(t), '', t);
+  const b = setup();
+  await b.dm('פרטים'); await b.dm('כן מכירים');
+  assert.equal(await b.dm('1'), '');
+  const c = setup();
+  await c.dm('איפה אתם?'); await c.dm('קדימה');
+  assert.match(await c.dm('3'), /איפה הכי קרוב/); // תשובה לשאלת הגיל
+});

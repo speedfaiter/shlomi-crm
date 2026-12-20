@@ -283,6 +283,9 @@ async function continueFlow(env, s, userId, msg, source, rules) {
   if (await env.DB.prepare('SELECT 1 AS x FROM sends WHERE event_id = ?').bind(msg.mid).first()) return true;
   const payload = msg.quick_reply?.payload;
   const text = (payload || msg.text || '').trim();
+  // תשובה "1", "2" או "3" להודעת המתנה ששלומי שולח: שלומי עונה בעצמו, הבוט שותק
+  // (חוץ ממי שהבוט שאל אותו עכשיו את גיל הילד)
+  if (!payload && isCampaignReply(text) && lead.status !== 'age') return true;
   const send = (m) => meta.sendMessage(env, s.token, s.ig_user_id, userId, m).catch((e) => console.error('flow send', e.message));
   const touch = (status) => env.DB.prepare('UPDATE leads SET status = ?, last_mid = ?, updated_at = ? WHERE user_id = ?')
     .bind(status, msg.mid, now(), userId).run();
@@ -468,6 +471,11 @@ async function continueFlow(env, s, userId, msg, source, rules) {
     }
   }
   return true;
+}
+
+// "1" / "2" / "3" לבד (אפשר עם נקודה או אימוג'י)
+export function isCampaignReply(text) {
+  return /^\s*[123]\s*[.!?🙏❤️💪👍]*\s*$/u.test(text || '');
 }
 
 // ---------- שליחה למי שכבר הגיב ----------
