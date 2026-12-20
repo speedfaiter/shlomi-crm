@@ -112,11 +112,12 @@ test('first contact asks if they know Shlomi; "not yet" gets background, site an
   assert.deepEqual(sent.at(-1).attachment.payload.buttons.map((q) => q.title), ['כן, מכירים', 'עוד לא, ספרו לי']);
   assert.equal(lead().status, 'know');
   const about = await dm('עוד לא', 'KNOW_NO');
-  assert.match(about, /990 משפחות[\s\S]*בטלוויזיה[\s\S]*במה שלומי יכול לעזור/);
-  const buttons = sent.at(-3).attachment.payload.buttons.map((b) => b.url);
+  assert.match(about, /990 משפחות[\s\S]*מאיפה אתם בארץ/);
+  assert.equal(about.split('###').length, 1); // הודעה אחת בלבד
+  const buttons = sent.at(-1).attachment.payload.buttons.map((b) => b.url);
   assert.ok(buttons.includes('https://shlomichen.com/'));
   assert.ok(buttons.some((u) => u.includes('youtube.com')));
-  assert.equal(lead().status, 'menu');
+  assert.equal(lead().status, 'area');
 });
 
 test('"yes, we know him" goes straight to the services', async () => {
@@ -124,9 +125,7 @@ test('"yes, we know him" goes straight to the services', async () => {
   const { sent } = setup2 = setup();
   await setup2.dm('פרטים');
   const out = await setup2.dm('כן מכירה');
-  assert.match(out, /כיף לשמוע 🙂 במה שלומי יכול לעזור/); assert.doesNotMatch(out, /990/);
-  assert.deepEqual([...sent.at(-2).attachment.payload.buttons, ...sent.at(-1).attachment.payload.buttons].map((q) => q.title),
-    ['אימון אישי', 'אימון אישי רגשי', 'אימון בקבוצה', 'ליווי אונליין 90 יום', 'קורסים וסדנאות', 'יש לי שאלה']);
+  assert.match(out, /כיף לשמוע 🙂 כדי שאוכל לכוון אתכם, מאיפה אתם בארץ/); assert.doesNotMatch(out, /990/);
   const c = setup();
   const pr = await c.comment('אשמח לפרטים על אימונים');
   assert.match(pr, /מכירים את שלומי[\s\S]*"עוד לא"/); assert.doesNotMatch(pr, /₪|מה השם/);
@@ -226,18 +225,12 @@ test('each service: a short explanation, then a phone request, never payment', a
   await dm('פרטים'); await dm('כן', 'KNOW_YES');
   assert.match(await dm('קורסים וסדנאות', 'SERVICE:courses'), /הקורסים והמדריכים/);
   assert.match(await dm('סדנת הורים 199₪', 'סדנת הורים 199₪'), /4 מפגשים/);
-  const t = setup();
-  await t.dm('פרטים'); await t.dm('כן מכירים');
-  assert.match(await t.dm('אני מחפשת משהו רגשי לבת שלי'), /אימון אישי רגשי/);
-  const u = setup();
-  await u.dm('פרטים'); await u.dm('כן מכירים');
-  assert.match(await u.dm('אימון אישי רגשי'), /התפרצויות/);
 });
 
 test('buttons arrive as postbacks: know, menu, service, and the offer after an answer', async () => {
   const { dm, postback, lead, sent } = setup();
   await dm('פרטים');
-  assert.match(await postback('KNOW_YES', 'כן, מכירים'), /במה שלומי יכול לעזור/);
+  assert.match(await postback('KNOW_YES', 'כן, מכירים'), /מאיפה אתם בארץ/);
   assert.match(await postback('SERVICE:emotional', 'אימון אישי רגשי'), /התפרצויות[\s\S]*מספר טלפון/);
   assert.equal(JSON.parse(lead().answers).service, 'אימון אישי רגשי');
   const t = setup();

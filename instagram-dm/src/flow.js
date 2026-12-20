@@ -14,11 +14,11 @@ export const KNOW_Q_COMMENT = `${KNOW_Q}\nכתבו לי כאן "כן" או "עו
 export const KNOW_YES = { title: 'כן, מכירים', payload: 'KNOW_YES' };
 export const KNOW_NO = { title: 'עוד לא, ספרו לי', payload: 'KNOW_NO' };
 export const KNOWN_TEXT = 'כיף לשמוע 🙂';
-export const ABOUT = 'אז בקצרה 🙂 שלומי חן, "מוביל ילדים להצלחה", מלווה ילדים ונוער בגילאי 5–18 כבר שש שנים, בשיטת MBTM שהוא פיתח: תנועה, רגש והרגלים טובים בבית, יחד עם ההורים. יותר מ-990 משפחות כבר עברו איתו את הדרך 💪\nמתאמנים בנתניה ובאור עקיבא, ויש ליווי אונליין בכל הארץ.\n\nאפשר להכיר אותו באתר ובכתבות עליו בטלוויזיה 👇';
+// קצר: שני משפטים ושני קישורים, ובאותה הודעה שאלה אחת שממשיכה את השיחה
+export const ABOUT = 'שלומי חן, "מוביל ילדים להצלחה", מלווה ילדים ונוער בגילאי 5–18 בשיטת MBTM: תנועה, רגש והרגלים טובים בבית. יותר מ-990 משפחות כבר עברו איתו את הדרך 💪';
 export const ABOUT_LINKS = [
   { type: 'web_url', title: 'לאתר של שלומי', url: 'https://shlomichen.com/' },
   { type: 'web_url', title: 'הכתבה בערוץ 12', url: 'https://www.youtube.com/watch?v=pPiK0GTGZSQ' },
-  { type: 'web_url', title: 'הכתבה בכאן 11', url: 'https://www.youtube.com/watch?v=Td2bv3Vsifg' },
 ];
 export const INVITE_DM = 'רוצים לספר לי קצת על הילד/ה, כדי שנבין במה אפשר לעזור? בלי שום התחייבות 🙂';
 export const INVITE_COMMENT = 'רוצים לספר לי קצת על הילד/ה, כדי שנבין במה אפשר לעזור? כתבו לי כאן "כן", או פשוט שאלו כל שאלה. בלי שום התחייבות 🙂';

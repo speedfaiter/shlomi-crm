@@ -487,19 +487,19 @@ async function continueFlow(env, s, userId, msg, source, rules) {
         await send({ text: faq.HUMAN_TEXT });
         return true;
       }
-      await touch('menu');
-      // מכירים: ישר למסלולים
+      // הודעה אחת בכל פעם: ממשיכים ל"מאיפה אתם בארץ?"
+      await touch('area');
       if (payload === flow.KNOW_YES.payload || (!payload && faq.isYes(text))) {
-        for (const m of flow.menuMessages(flow.KNOWN_TEXT)) await send(m);
+        await send({ text: `${flow.KNOWN_TEXT} ${area.AREA_Q}` });
         return true;
       }
-      // לא מכירים (או כל תשובה אחרת): רקע על שלומי, אתר וכתבות, ואז ההצעה
+      // לא מכירים: שני משפטים על שלומי, שני קישורים, ובאותה הודעה השאלה
+      const aboutText = `${flow.ABOUT}\n\n${area.AREA_Q}`;
       try {
-        await meta.sendMessage(env, s.token, s.ig_user_id, userId, meta.buttonsMessage(flow.ABOUT, flow.ABOUT_LINKS));
+        await meta.sendMessage(env, s.token, s.ig_user_id, userId, meta.buttonsMessage(aboutText, flow.ABOUT_LINKS));
       } catch (e) {
-        await send({ text: `${flow.ABOUT}\n${flow.ABOUT_LINKS.map((b) => `${b.title}: ${b.url}`).join('\n')}` });
+        await send({ text: `${aboutText}\n${flow.ABOUT_LINKS.map((b) => `${b.title}: ${b.url}`).join('\n')}` });
       }
-      for (const m of flow.menuMessages()) await send(m);
       return true;
     }
     if (payload === faq.ASK_PAYLOAD) {
@@ -508,11 +508,12 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       return true;
     }
     if (payload === faq.YES_PAYLOAD || (lead.status === 'offer' && faq.isYes(text) && !question)) {
-      await touch('menu');
-      for (const m of flow.menuMessages()) await send(m);
+      await touch('area');
+      await send({ text: area.AREA_Q });
       return true;
     }
-    if (lead.status === 'menu') {
+    // תפריט המסלולים (וגם לחיצה על כפתור מסלול מהודעה ישנה)
+    if (lead.status === 'menu' || payload?.startsWith('SERVICE:')) {
       const svc = flow.pickService(text, payload);
       const answers = JSON.parse(lead.answers || '{}');
       if (svc?.key === 'courses') {
