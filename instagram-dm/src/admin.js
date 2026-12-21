@@ -15,6 +15,12 @@ const MSG = {
   backfill_error: 'לא הצלחתי לבדוק תגובות קודמות (רק לחוקים של תגובות, וכשהחשבון מחובר)',
 };
 
+const STATUS_LEAD = { done: 'הושלם', offer: 'שאל שאלה', waiting: 'מחכה לך', know: 'נשאל אם מכיר', menu: 'ראה מסלולים', pick: 'בוחר מסלול', area: 'נשאל מאיפה', age: 'נשאל גיל', branch: 'בוחר סניף', online: 'הוצע אונליין', video: 'הוצעה שיחת וידאו', kind: 'נשאל קבוצה/אישי', greet: 'אמר שלום', personal: 'הודעה אישית', gender: 'נשאל בן/בת', phone: 'מחכה לך' };
+function ago(t) {
+  const d = Math.floor((Date.now() / 1000 - t) / 86400);
+  return d <= 0 ? 'היום' : d === 1 ? 'אתמול' : `לפני ${d} ימים`;
+}
+
 export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaError, leads = [], msg }) {
   const connected = Boolean(s.token);
   const backfilled = /^backfill_(\d+)$/.exec(msg || '');
@@ -81,6 +87,12 @@ export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaE
   .check { display: flex; gap: 8px; align-items: baseline; font-weight: 600; }
   .card table { display: block; overflow-x: auto; }
   .empty { color: var(--muted); }
+  .lead { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .lead-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .lead p { margin: 6px 0 0; }
+  .lead form { margin-top: 6px; }
+  .summary { background: #e8f0fb; color: #1d4f8c; border-radius: 10px; padding: 6px 10px; font-size: 15px; }
+  .q { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
   @media (max-width: 520px) { .rule { flex-wrap: wrap; } .actions { flex-direction: row; } }
 </style>
 </head>
@@ -180,19 +192,38 @@ export function adminPage({ s, rules, recent, sentByRule, pending, media, mediaE
 
   <div class="card">
     <h2>לידים מהשאלון</h2>
-    ${leads.length ? `<table>
-      <tr><td><strong>מי</strong></td>${QUESTIONS.map((q) => `<td><strong>${q.label}</strong></td>`).join('')}<td><strong>בחירה</strong></td><td><strong>טלפון</strong></td><td><strong>מה כתבו</strong></td><td></td></tr>
-      ${leads.map((l) => {
-        const a = JSON.parse(l.answers || '{}');
-        return `<tr>
-          <td>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}<div class="hint">${{ done: 'הושלם', offer: 'שאל שאלה', waiting: 'מחכה לך', know: 'נשאל אם מכיר', menu: 'ראה מסלולים', area: 'נשאל מאיפה', age: 'נשאל גיל', branch: 'בוחר סניף', online: 'הוצע אונליין', video: 'הוצעה שיחת וידאו', kind: 'נשאל קבוצה/אישי', greet: 'אמר שלום', personal: 'הודעה אישית', gender: 'נשאל בן/בת', phone: 'מחכה לך (בלי טלפון)' }[l.status] || 'באמצע'}</div></td>
-          ${QUESTIONS.map((q) => `<td>${esc(a[q.key] || '')}</td>`).join('')}
-          <td>${esc([a.choice || a.service, a.branch].filter(Boolean).join(' · '))}</td>
-          <td><bdi dir="ltr">${esc(a.phone || '')}</bdi></td>
-          <td>${esc(a.note || '')}</td>
-          <td><form method="post"><input type="hidden" name="action" value="delete_lead"><input type="hidden" name="user_id" value="${esc(l.user_id)}"><button class="ghost" onclick="return confirm('למחוק את הליד?')">מחיקה</button></form></td>
-        </tr>`;
-      }).join('')}</table>` : '<p class="empty">עוד אין לידים.</p>'}
+    ${leads.length ? leads.map((l) => {
+      const a = JSON.parse(l.answers || '{}');
+      const status = STATUS_LEAD[l.status] || 'באמצע';
+      const waiting = ['waiting', 'phone'].includes(l.status);
+      const details = [
+        ...QUESTIONS.filter((q) => !['age', 'area'].includes(q.key)).map((q) => a[q.key]).filter(Boolean),
+        a.area, a.age && `גיל ${a.age}`, a.branch, a.choice || a.service, { boy: 'בן', girl: 'בת' }[a.gender],
+      ].filter(Boolean);
+      return `<div class="lead">
+        <div class="lead-top">
+          <strong>${l.username ? '<bdi dir="ltr">@' + esc(l.username) + '</bdi>' : '—'}</strong>
+          <span class="pill ${waiting ? 'wait' : 'off'}">${status}</span>
+        </div>
+        ${a.summary ? `<p class="summary">✨ ${esc(a.summary)}</p>` : ''}
+        <p class="hint">${esc([...new Set(details)].join(' · '))}${a.phone ? ` · <bdi dir="ltr">${esc(a.phone)}</bdi>` : ''}</p>
+        ${a.note && !a.summary ? `<p class="hint">מה כתבו: ${esc(a.note)}</p>` : ''}
+        <form method="post"><input type="hidden" name="action" value="delete_lead"><input type="hidden" name="user_id" value="${esc(l.user_id)}"><button class="ghost" onclick="return confirm('למחוק את הליד?')">מחיקה</button></form>
+      </div>`;
+    }).join('') : '<p class="empty">עוד אין לידים.</p>'}
+  </div>
+
+  <div class="card">
+    <h2>שאלות שהבוט לא ידע לענות</h2>
+    <p class="sub">7 הימים האחרונים. כתבו תשובה ושלחו ל-Claude כדי להוסיף לבוט.</p>
+    ${(() => {
+      let list = [];
+      try { list = JSON.parse(s.unanswered || '[]'); } catch (e) { list = []; }
+      const week = Math.floor(Date.now() / 1000) - 7 * 86400;
+      list = list.filter((x) => x.t >= week).reverse();
+      return list.length ? list.map((x) => `<div class="q"><span>${esc(x.q)}</span><span class="hint">${ago(x.t)}</span></div>`).join('')
+        : '<p class="empty">אין שאלות פתוחות 🎉</p>';
+    })()}
   </div>
 
   <div class="card">
