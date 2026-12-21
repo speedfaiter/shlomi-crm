@@ -521,3 +521,15 @@ test('AI is not asked while the bot waits for an answer (city, age...)', async (
   await t.dm('אנחנו גרים ליד קדימה בערך');
   assert.equal(calls, 0);
 });
+
+test('the stuck conversation (21.12): program, how it works, wanting to pay', async () => {
+  const t = setup();
+  await t.dm('פרטים'); await t.dm('כן מכירים'); await t.postback('PICK:personal', 'אימון אישי');
+  await t.dm('נתניה'); await t.dm('15');
+  assert.match(await t.postback('BRANCH:ntn', 'נתניה'), /טלפון/);
+  assert.match(await t.dm('אני רוצה לדעת אבל מה התוכנית בעצם'), /תוכנית אישית/);
+  assert.match(await t.dm('איך זה עובד'), /שיחת היכרות/);
+  assert.match(await t.dm('אני רוצה לשלם על אימון היכרות'), /imun-hekerut/);
+  assert.match(await t.dm('איך אופן התשלום'), /imun-hekerut/);
+  assert.match(await t.dm('מה עם החניה שם?'), /שלומי יחזור אליכם בעצמו/);
+});

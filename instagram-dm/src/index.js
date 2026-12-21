@@ -254,7 +254,7 @@ function setStatus(env, userId, username, source, status) {
 }
 
 // הודעה אישית ומפורטת: תודה, ושלומי חוזר בעצמו. ההודעה נשמרת בליד כדי שלא ישאלו שוב מה כבר נכתב
-const AI_SKIP = new Set(['area', 'age', 'branch', 'kind', 'gender', 'greet', 'personal', 'phone', 'waiting', 'video', 'done']);
+const AI_SKIP = new Set(['area', 'age', 'branch', 'kind', 'gender', 'greet', 'personal', 'waiting', 'video', 'done']);
 // האם הכללים כבר מבינים את ההודעה (ואז אין צורך ב-AI)
 function understood(text) {
   const t = normalize(text);
@@ -535,6 +535,12 @@ async function continueFlow(env, s, userId, msg, source, rules) {
       }
       await touch(lead.status);
       await send(faq.answerMessage(body, { source: 'dm', offer: lead.status === 'offer' }));
+      return true;
+    }
+    // שאלה שאין לה תשובה מוכנה: לא עונים "השאירו טלפון" בלבד, אלא אומרים ששלומי יענה
+    if (question && !body && !payload && lead.status === 'phone' && !answers.asked_human && /[א-ת]{2}/.test(text)) {
+      await save({ asked_human: 1, note: text.slice(0, 500) }, 'phone');
+      await send({ text: faq.HUMAN_TEXT });
       return true;
     }
     if (nudge && !payload) {
