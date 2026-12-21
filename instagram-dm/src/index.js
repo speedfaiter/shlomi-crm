@@ -134,6 +134,8 @@ async function handleEvents(payload, env) {
       if (!msg?.mid || msg.is_echo || msg.is_deleted || !msg.text) continue;
       if (m.sender?.id === s.ig_user_id) continue;
       const source = msg.reply_to?.story ? 'story' : 'dm';
+      // "#איפוס" מחשבון בדיקה (TEST_USERNAMES): מוחק את הליד שלו כדי לבדוק מהתחלה
+      if (RESET.test((msg.text || '').trim()) && await resetTestUser(env, s, m.sender.id)) continue;
       // הודעה חופשית שהכללים לא מבינים: Gemini מתרגם אותה לשאלה קבועה (אם הוגדר מפתח)
       // לא כשהבוט מחכה לתשובה (עיר, גיל, סניף, טלפון, הודעה לשלומי) ולא אחרי ששלומי לקח את השיחה
       if (!m.postback && !msg.quick_reply && env.GEMINI_API_KEY && !understood(msg.text)
@@ -254,6 +256,16 @@ function setStatus(env, userId, username, source, status) {
 }
 
 // הודעה אישית ומפורטת: תודה, ושלומי חוזר בעצמו. ההודעה נשמרת בליד כדי שלא ישאלו שוב מה כבר נכתב
+const RESET = /^#\s*איפוס$/;
+async function resetTestUser(env, s, userId) {
+  const allowed = (env.TEST_USERNAMES || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (!allowed.length) return false;
+  const username = (await meta.getUsername(env, s.token, userId).catch(() => '') || '').toLowerCase();
+  if (!allowed.includes(username)) return false;
+  await env.DB.prepare('DELETE FROM leads WHERE user_id = ?').bind(userId).run();
+  await meta.sendMessage(env, s.token, s.ig_user_id, userId, { text: '🔄 אופס. שלחו "שלום" (או כל הודעה) כדי להתחיל שיחה חדשה.' }).catch(() => {});
+  return true;
+}
 const AI_SKIP = new Set(['area', 'age', 'branch', 'kind', 'gender', 'greet', 'personal', 'waiting', 'video', 'done']);
 // האם הכללים כבר מבינים את ההודעה (ואז אין צורך ב-AI)
 function understood(text) {

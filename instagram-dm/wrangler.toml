@@ -18,6 +18,8 @@ GRAPH_VERSION = "v26.0"
 MAX_PER_HOUR = "150"
 BRAND_NAME = "שלומי חן מוביל ילדים להצלחה"
 CONTACT_EMAIL = "mastermbtm@gmail.com"
+# חשבונות בדיקה שמותר להם לשלוח "#איפוס" (מופרדים בפסיק)
+TEST_USERNAMES = "a.h.dev"
 
 # סודות (מוגדרים עם `npx wrangler secret put <NAME>`, לא כאן):
 #   IG_APP_ID        - Instagram app ID מהדשבורד של מטא

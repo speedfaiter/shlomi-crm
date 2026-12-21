@@ -533,3 +533,15 @@ test('the stuck conversation (21.12): program, how it works, wanting to pay', as
   assert.match(await t.dm('איך אופן התשלום'), /imun-hekerut/);
   assert.match(await t.dm('מה עם החניה שם?'), /שלומי יחזור אליכם בעצמו/);
 });
+
+test('"#איפוס" resets only a test account', async () => {
+  const t = setup({ TEST_USERNAMES: 'dana' }); // בבדיקות getUsername מחזיר dana
+  await t.dm('מה המחיר?');
+  assert.ok(t.lead());
+  assert.match(await t.dm('#איפוס'), /אופס/);
+  assert.equal(t.lead(), undefined);
+  const p = setup({ TEST_USERNAMES: 'someone.else' });
+  await p.dm('מה המחיר?');
+  await p.dm('#איפוס');
+  assert.ok(p.lead());
+});
