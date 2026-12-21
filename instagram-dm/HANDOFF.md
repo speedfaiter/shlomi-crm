@@ -43,3 +43,10 @@ pbpaste | tr -d ' \n' | npx wrangler secret put IG_APP_SECRET     # API setup wi
 - פועל רק אם הוגדר הסוד `GEMINI_API_KEY` (`npx wrangler secret put GEMINI_API_KEY`). בלי מפתח, או בתקלה, הבוט עובד כמו קודם.
 - המודל: `gemini-3.1-flash-lite` (אפשר לשנות במשתנה `GEMINI_MODEL`). לא נקרא כשהבוט מחכה לתשובה (עיר, גיל, סניף, טלפון) או אחרי ששלומי לקח את השיחה.
 - להשתמש רק בחשבון Google AI Studio בתשלום, כדי שההודעות לא ישמשו את גוגל.
+
+## העלאה אוטומטית (מ-21.12.2026)
+- ה-Worker מחובר ב-Cloudflare (Settings → Builds) למאגר speedfaiter/shlomi-crm, ענף `claude/bold-rubin-9vnmaa`, תיקייה `/instagram-dm`, פקודה `npx wrangler deploy`, בלי build command.
+- כל push לענף הזה עולה לבד לבוט האמיתי תוך כדקה. לכן: `npm test` לפני כל push. אין צורך יותר בפקודת ההעלאה מהמק.
+- חזרה לגרסה קודמת: Cloudflare → instagram-dm → Deployments → לגרסה הקודמת → Rollback.
+- `wrangler.toml` שבמאגר הוא זה שנפרס (vars, D1, cron). הסודות נשמרים ב-Cloudflare ולא נמחקים בפריסה.
+- בדיקות מהטלפון: חשבון a.h.dev (TEST_USERNAMES) שולח "#איפוס" ומתחיל שיחה חדשה.
