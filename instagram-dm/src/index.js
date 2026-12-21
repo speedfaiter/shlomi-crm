@@ -51,7 +51,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(Promise.all([drainQueue(env), maybeRefreshToken(env), purgeOld(env)]));
+    ctx.waitUntil(Promise.all([drainQueue(env), maybeRefreshToken(env), purgeOld(env), summarizeLeads(env).catch((e) => console.error('summary', e.message))]));
   },
 };
 
@@ -136,27 +136,19 @@ async function handleEvents(payload, env) {
       const source = msg.reply_to?.story ? 'story' : 'dm';
       // "#איפוס" מחשבון בדיקה (TEST_USERNAMES): מוחק את הליד שלו כדי לבדוק מהתחלה
       if (RESET.test((msg.text || '').trim()) && await resetTestUser(env, s, m.sender.id)) continue;
+      const original = msg.text;
+      let unknown = false;
       // הודעה חופשית שהכללים לא מבינים: Gemini מתרגם אותה לשאלה קבועה (אם הוגדר מפתח)
       // לא כשהבוט מחכה לתשובה (עיר, גיל, סניף, טלפון, הודעה לשלומי) ולא אחרי ששלומי לקח את השיחה
-      if (!m.postback && !msg.quick_reply && env.GEMINI_API_KEY && !understood(msg.text)
-        && !AI_SKIP.has(await env.DB.prepare('SELECT status FROM leads WHERE user_id = ?').bind(m.sender.id).first('status'))) {
-        const canon = await ai.understand(env, msg.text);
+      const status0 = await env.DB.prepare('SELECT status FROM leads WHERE user_id = ?').bind(m.sender.id).first('status');
+      if (!m.postback && !msg.quick_reply && !understood(msg.text) && !AI_SKIP.has(status0)) {
+        const canon = env.GEMINI_API_KEY ? await ai.understand(env, msg.text) : null;
         if (canon) msg.text = canon;
+        // שאלה שגם ה-AI לא הבין: לרשימה השבועית לשלומי
+        else unknown = faq.isQuestion(original) && ai.worthAsking(original);
       }
-      if (await continueFlow(env, s, m.sender.id, msg, source, rules)) continue;
-      let rule = findRule(rules, source, null, msg.text);
-      // שאלה מוכרת בלי מילת מפתח ("באיזה ערים?"): מטפלים בה כמו בחוק של הפניות לפרטים
-      if (!rule && ((faq.isQuestion(msg.text) && (faq.answerText(msg.text) || faq.asksLocation(msg.text))) || faq.isSensitive(msg.text)
-        || faq.GREET_ONLY.test(`${normalize(msg.text)} `) || faq.INTEREST.test(normalize(msg.text)))) {
-        rule = rules.find((r) => r.flow && (r.source || 'comment') === source) || null;
-      }
-      if (rule?.flow) {
-        await routeFlow(env, s, { event_id: msg.mid, source, rule, user_id: m.sender.id, username: '', text: msg.text });
-        continue;
-      }
-      if (rule) await enqueue(env, {
-        event_id: msg.mid, source, rule, recipient_id: m.sender.id, username: '', text: msg.text,
-      });
+      await handleDm(env, s, m, msg, source, rules);
+      await logMessage(env, m.sender.id, original, unknown);
     }
   }
   await drainQueue(env, s);
@@ -256,6 +248,58 @@ function setStatus(env, userId, username, source, status) {
 }
 
 // הודעה אישית ומפורטת: תודה, ושלומי חוזר בעצמו. ההודעה נשמרת בליד כדי שלא ישאלו שוב מה כבר נכתב
+async function handleDm(env, s, m, msg, source, rules) {
+  if (await continueFlow(env, s, m.sender.id, msg, source, rules)) return;
+  let rule = findRule(rules, source, null, msg.text);
+  // שאלה מוכרת בלי מילת מפתח ("באיזה ערים?"): מטפלים בה כמו בחוק של הפניות לפרטים
+  if (!rule && ((faq.isQuestion(msg.text) && (faq.answerText(msg.text) || faq.asksLocation(msg.text))) || faq.isSensitive(msg.text)
+    || faq.GREET_ONLY.test(`${normalize(msg.text)} `) || faq.INTEREST.test(normalize(msg.text)))) {
+    rule = rules.find((r) => r.flow && (r.source || 'comment') === source) || null;
+  }
+  if (rule?.flow) {
+    await routeFlow(env, s, { event_id: msg.mid, source, rule, user_id: m.sender.id, username: '', text: msg.text });
+    return;
+  }
+  if (rule) await enqueue(env, {
+    event_id: msg.mid, source, rule, recipient_id: m.sender.id, username: '', text: msg.text,
+  });
+}
+
+// שומרים את מה שההורה כתב (12 ההודעות האחרונות) בשביל הסיכום לשלומי,
+// ושאלות שהבוט לא הבין ברשימה בהגדרות (100 האחרונות)
+async function logMessage(env, userId, text, unknown) {
+  try {
+    const row = await env.DB.prepare('SELECT answers FROM leads WHERE user_id = ?').bind(userId).first();
+    if (row) {
+      const a = JSON.parse(row.answers || '{}');
+      a.msgs = [...(a.msgs || []), String(text).replace(/\+?\d[\d\s-]{7,}\d/g, '[טלפון]').slice(0, 200)].slice(-12);
+      delete a.summary; // יש הודעה חדשה: הסיכום ייכתב מחדש
+      await env.DB.prepare('UPDATE leads SET answers = ? WHERE user_id = ?').bind(JSON.stringify(a), userId).run();
+    }
+    if (unknown) {
+      const cur = JSON.parse(await env.DB.prepare("SELECT value FROM settings WHERE key = 'unanswered'").first('value') || '[]');
+      cur.push({ t: Math.floor(Date.now() / 1000), q: String(text).slice(0, 300) });
+      await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('unanswered', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(JSON.stringify(cur.slice(-100))).run();
+    }
+  } catch (e) {
+    console.error('log', e.message);
+  }
+}
+
+// כל 5 דקות: סיכום של שורה אחת לכל ליד שהשאיר טלפון או מחכה לשלומי (עד 5 בכל ריצה)
+async function summarizeLeads(env) {
+  if (!env.GEMINI_API_KEY) return;
+  const { results } = await env.DB.prepare("SELECT user_id, answers FROM leads WHERE status IN ('waiting', 'phone') AND answers NOT LIKE '%\"summary\"%' AND answers LIKE '%\"msgs\"%' ORDER BY updated_at DESC LIMIT 5").all();
+  for (const r of results || []) {
+    const a = JSON.parse(r.answers || '{}');
+    const summary = await ai.summarize(env, a);
+    if (!summary) continue;
+    a.summary = summary;
+    await env.DB.prepare('UPDATE leads SET answers = ? WHERE user_id = ?').bind(JSON.stringify(a), r.user_id).run();
+  }
+}
+
 const RESET = /^#\s*איפוס$/;
 async function resetTestUser(env, s, userId) {
   const allowed = (env.TEST_USERNAMES || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);

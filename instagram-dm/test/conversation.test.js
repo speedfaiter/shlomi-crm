@@ -16,6 +16,7 @@ function setup(extraEnv = {}, fake = null) {
   sql.exec(read('seed-rules.sql'));
   sql.exec("INSERT INTO settings VALUES ('token','t'),('ig_user_id','me'),('username','shlomichen1')");
   const DB = {
+    async batch(list) { return Promise.all(list.map((x) => x.run())); },
     prepare(q) {
       let args = [];
       const st = {
@@ -53,7 +54,7 @@ function setup(extraEnv = {}, fake = null) {
   const lead = () => sql.prepare('SELECT * FROM leads').get();
   // השאלון כבר לא נפתח מהתפריט, אבל הקוד שלו נשאר. כך מגיעים אליו בבדיקות
   const begin = async () => { sql.exec("UPDATE leads SET status = 'active', step = 0"); return 'מה השם של הילד'; };
-  return { dm, comment, lead, sent, begin, postback };
+  return { dm, comment, lead, sent, begin, postback, sql, env };
 }
 
 test('a question gets its answer and not the questionnaire', async () => {
@@ -80,7 +81,7 @@ test('a question in the middle of the questionnaire is not saved as an answer', 
   assert.match(await begin(), /מה השם של הילד/);
   const out = await dm('כמה זה עולה?');
   assert.match(out, /119₪/); assert.match(out, /מה השם של הילד/);
-  assert.equal(lead().answers, '{}'); assert.equal(lead().step, 0);
+  const { msgs, ...rest } = JSON.parse(lead().answers); assert.deepEqual(rest, {}); assert.equal(lead().step, 0);
   assert.match(await dm('מתי'), /בן\/בת כמה/);
   assert.equal(JSON.parse(lead().answers).child, 'מתי');
 });
@@ -544,4 +545,34 @@ test('"#איפוס" resets only a test account', async () => {
   await p.dm('מה המחיר?');
   await p.dm('#איפוס');
   assert.ok(p.lead());
+});
+
+test('messages are logged for the summary, and unknown questions are collected for Shlomi', async () => {
+  const t = setup();
+  await t.dm('מה המחיר?'); await t.dm('אנחנו מקדימה');
+  assert.deepEqual(JSON.parse(t.lead().answers).msgs, ['מה המחיר?', 'אנחנו מקדימה']);
+  const u = setup();
+  await u.dm('יש לכם חניה ליד המקום של האימונים?');
+  await u.dm('אתם עובדים גם בשבת בבוקר?');
+  const list = JSON.parse(u.sql.prepare("SELECT value FROM settings WHERE key = 'unanswered'").get().value);
+  assert.ok(list.some((x) => /חניה/.test(x.q)));
+});
+
+test('every 5 minutes: a one-line summary for leads waiting for Shlomi (admin only)', async () => {
+  let asked = '';
+  const t = setup({ GEMINI_API_KEY: 'k' }, (url, init) => {
+    if (!url.includes('generativelanguage')) return null;
+    asked = init.body;
+    const text = asked.includes('שורה אחת') ? 'אמא מנתניה, בת 9, רוצה קבוצה' : '{"q":["NONE"]}';
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
+  });
+  await t.dm('מה המחיר?'); await t.dm('נתניה'); await t.dm('9');
+  await t.postback('BRANCH:ntn', 'נתניה'); await t.postback('KIND:group', 'אימון בקבוצה'); await t.postback('GENDER:girl', 'בת');
+  await t.dm('0521234567');
+  const worker = (await import('../src/index.js')).default;
+  const jobs = [];
+  await worker.scheduled({}, t.env, { waitUntil: (p) => jobs.push(p) });
+  await Promise.all(jobs);
+  assert.equal(JSON.parse(t.lead().answers).summary, 'אמא מנתניה, בת 9, רוצה קבוצה');
+  assert.doesNotMatch(asked, /0521234567/); // הטלפון לא נשלח ל-AI
 });
