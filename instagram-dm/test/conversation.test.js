@@ -10,7 +10,7 @@ import { decide, isQuestion, findTopics } from '../src/faq.js';
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 console.log = () => {};
 
-function setup() {
+function setup(extraEnv = {}, fake = null) {
   const sql = new DatabaseSync(':memory:');
   sql.exec(read('schema.sql'));
   sql.exec(read('seed-rules.sql'));
@@ -27,9 +27,11 @@ function setup() {
       return st;
     },
   };
-  const env = { DB, IG_APP_SECRET: 'x', GRAPH_VERSION: 'v1' };
+  const env = { DB, IG_APP_SECRET: 'x', GRAPH_VERSION: 'v1', ...extraEnv };
   const sent = [];
   globalThis.fetch = async (url, init) => {
+    const faked = fake && fake(String(url), init);
+    if (faked) return faked;
     if (String(url).includes('/messages')) sent.push(JSON.parse(init.body).message);
     return new Response(JSON.stringify({ username: 'dana' }));
   };
@@ -492,4 +494,30 @@ test('after the phone: thanks and free gifts, not a sale (and nothing extra afte
   const s2 = setup();
   await s2.dm('הבת שלי בעודף משקל');
   assert.doesNotMatch(await s2.dm('0521234567'), /בחינם/);
+});
+
+test('AI (Gemini): every fixed question is understood by the rules', async () => {
+  const { CANON } = await import('../src/ai.js');
+  const faq = await import('../src/faq.js');
+  for (const q of CANON) assert.ok(faq.answerText(q) || faq.asksLocation(q), q);
+});
+
+test('AI (Gemini): a free message is translated, the answer is Shlomi\'s text; failures fall back', async () => {
+  const t = setup({ GEMINI_API_KEY: 'k' }, (url) => url.includes('generativelanguage')
+    ? new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"q":["כמה זה עולה?"]}' }] } }] })) : null);
+  const out = await t.dm('הקטנה שלי לא זזה מהמסך, כמה זה יוצא לנו בערך');
+  assert.match(out, /119₪/);
+  const f = setup({ GEMINI_API_KEY: 'k' }, (url) => url.includes('generativelanguage') ? new Response('err', { status: 500 }) : null);
+  await f.dm('הקטנה שלי לא זזה מהמסך, כמה זה יוצא לנו בערך'); // לא נופל
+  const n = setup({ GEMINI_API_KEY: 'k' }, (url) => url.includes('generativelanguage')
+    ? new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"q":["משהו שהמצאתי"]}' }] } }] })) : null);
+  assert.doesNotMatch(await n.dm('הקטנה שלי לא זזה מהמסך, כמה זה יוצא לנו בערך'), /119₪/);
+});
+
+test('AI is not asked while the bot waits for an answer (city, age...)', async () => {
+  let calls = 0;
+  const t = setup({ GEMINI_API_KEY: 'k' }, (url) => { if (url.includes('generativelanguage')) { calls++; return new Response('{}'); } return null; });
+  await t.dm('איפה אתם?');
+  await t.dm('אנחנו גרים ליד קדימה בערך');
+  assert.equal(calls, 0);
 });

@@ -1,4 +1,5 @@
 import { findRule, fillTemplate, pickVariant, normalize } from './match.js';
+import * as ai from './ai.js';
 import { SHLOMI_JPG } from './photo.js';
 import * as meta from './meta.js';
 import { adminPage } from './admin.js';
@@ -133,6 +134,13 @@ async function handleEvents(payload, env) {
       if (!msg?.mid || msg.is_echo || msg.is_deleted || !msg.text) continue;
       if (m.sender?.id === s.ig_user_id) continue;
       const source = msg.reply_to?.story ? 'story' : 'dm';
+      // הודעה חופשית שהכללים לא מבינים: Gemini מתרגם אותה לשאלה קבועה (אם הוגדר מפתח)
+      // לא כשהבוט מחכה לתשובה (עיר, גיל, סניף, טלפון, הודעה לשלומי) ולא אחרי ששלומי לקח את השיחה
+      if (!m.postback && !msg.quick_reply && env.GEMINI_API_KEY && !understood(msg.text)
+        && !AI_SKIP.has(await env.DB.prepare('SELECT status FROM leads WHERE user_id = ?').bind(m.sender.id).first('status'))) {
+        const canon = await ai.understand(env, msg.text);
+        if (canon) msg.text = canon;
+      }
       if (await continueFlow(env, s, m.sender.id, msg, source, rules)) continue;
       let rule = findRule(rules, source, null, msg.text);
       // שאלה מוכרת בלי מילת מפתח ("באיזה ערים?"): מטפלים בה כמו בחוק של הפניות לפרטים
@@ -246,6 +254,14 @@ function setStatus(env, userId, username, source, status) {
 }
 
 // הודעה אישית ומפורטת: תודה, ושלומי חוזר בעצמו. ההודעה נשמרת בליד כדי שלא ישאלו שוב מה כבר נכתב
+const AI_SKIP = new Set(['area', 'age', 'branch', 'kind', 'gender', 'greet', 'personal', 'phone', 'waiting', 'video', 'done']);
+// האם הכללים כבר מבינים את ההודעה (ואז אין צורך ב-AI)
+function understood(text) {
+  const t = normalize(text);
+  return Boolean((faq.isQuestion(text) && faq.answerText(text)) || faq.isSensitive(text) || faq.findPhone(text) || faq.GREET_ONLY.test(`${t} `)
+    || faq.INTEREST.test(t) || faq.asksLocation(text));
+}
+
 async function handOff(env, s, e, text = faq.PERSONAL_TEXT) {
   if (!await claimEvent(env, e)) return;
   const msg = { text };
