@@ -39,8 +39,16 @@ export function findRule(rules, source, mediaId, text) {
   const active = rules.filter((r) => r.active && (r.source || 'comment') === source);
   const specific = active.filter((r) => r.media_id && r.media_id === mediaId);
   const general = active.filter((r) => !r.media_id);
-  return [...specific, ...general].find((r) => keywords(r.keyword).some((k) => matches(text, k))) || null;
+  return [...specific, ...general].find((r) => keywords(r.keyword).some((k) => !isAny(k) && matches(text, k)))
+    // "כל תגובה": רק בחוק של ריל מסוים, ורק אם אף מילה אחרת לא התאימה
+    || specific.find((r) => keywords(r.keyword).some(isAny)) || null;
 }
+
+// מילת מפתח מיוחדת: תופסת כל תגובה על הריל, גם אימוג'י
+export const isAny = (k) => normalize(k) === 'כל תגובה';
+// האם החוק נבחר רק בגלל "כל תגובה" ולא בגלל מילה שההורה כתב
+export const byAny = (rule, text) => keywords(rule.keyword).some(isAny)
+  && !keywords(rule.keyword).some((k) => !isAny(k) && matches(text, k));
 
 // כמה מילות מפתח בשדה אחד, מופרדות בפסיק: "מנויים, מנוים, אשמח"
 export function keywords(field) {

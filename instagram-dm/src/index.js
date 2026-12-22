@@ -1,4 +1,5 @@
-import { findRule, fillTemplate, pickVariant, normalize } from './match.js';
+import { findRule, fillTemplate, pickVariant, normalize, byAny } from './match.js';
+import { NEW_RULES } from './new-rules.js';
 import * as ai from './ai.js';
 import { SHLOMI_JPG } from './photo.js';
 import * as meta from './meta.js';
@@ -51,7 +52,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(Promise.all([drainQueue(env), maybeRefreshToken(env), purgeOld(env), summarizeLeads(env).catch((e) => console.error('summary', e.message))]));
+    ctx.waitUntil(Promise.all([drainQueue(env), addNewRules(env).catch((e) => console.error('new rules', e.message)), maybeRefreshToken(env), purgeOld(env), summarizeLeads(env).catch((e) => console.error('summary', e.message))]));
   },
 };
 
@@ -112,6 +113,8 @@ async function handleEvents(payload, env) {
         await routeFlow(env, s, { event_id: v.id, source: 'comment', rule, user_id: v.from?.id, username: v.from?.username || '', text: v.text });
         continue;
       }
+      // "כל תגובה": לא על שיחה בין מגיבים, לא על נושא רגיש, ופעם אחת לכל אדם
+      if (rule && byAny(rule, v.text) && (v.parent_id || await skipAny(env, rule, v.from?.username, v.text))) continue;
       if (rule) await enqueue(env, {
         event_id: v.id, source: 'comment', rule, recipient_id: null,
         username: v.from?.username || '', text: v.text,
@@ -726,6 +729,32 @@ export function isCampaignReply(text) {
 const PRIVATE_REPLY_WINDOW = 7 * 24 * HOUR; // מטא מרשה תשובה פרטית לתגובה עד 7 ימים אחריה
 
 // עובר על התגובות הקיימות ומכניס לתור את אלה שמתאימות לחוק. כפילויות נחסמות לפי מזהה התגובה
+async function skipAny(env, rule, username, text) {
+  if (faq.isSensitive(text)) return true;
+  if (!username) return false;
+  return Boolean(await env.DB.prepare('SELECT 1 AS x FROM sends WHERE rule_id = ? AND username = ? LIMIT 1').bind(rule.id, username).first());
+}
+
+// חוקים שנוספו דרך הקוד (src/new-rules.js): מוצאים את הריל לפי הקישור, מוסיפים את החוק פעם אחת, ושולחים למי שכבר הגיב
+async function addNewRules(env) {
+  for (const r of NEW_RULES) {
+    if (now() > r.until) continue;
+    const key = `rule_added_${r.shortcode}`;
+    if (await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first()) continue;
+    const s = await getSettings(env);
+    if (!s.token) return;
+    const m = (await meta.listMedia(env, s.token)).find((x) => (x.permalink || '').includes(`/${r.shortcode}`));
+    if (!m) { console.log('new rule: reel not found yet', r.shortcode); continue; }
+    const claim = await env.DB.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').bind(key, String(now())).run();
+    if (!claim.meta.changes) continue;
+    const ins = await env.DB.prepare(
+      `INSERT INTO rules (source, keyword, media_id, media_label, media_thumb, message, public_reply, button_text, button_url, flow, follow_gate, pre_text, active, created_at)
+       VALUES ('comment', ?, ?, ?, ?, ?, ?, ?, ?, 0, 2, ?, 1, ?)`,
+    ).bind(r.keyword, m.id, r.label, m.thumbnail_url || m.media_url || null, r.message, r.public_reply, r.button_text, r.button_url, r.pre_text, now()).run();
+    console.log('new rule added', r.shortcode, 'backfill', await backfill(env, ins.meta.last_row_id));
+  }
+}
+
 async function backfill(env, ruleId) {
   const s = await getSettings(env);
   if (!s.token) return 'backfill_error';
@@ -750,6 +779,7 @@ async function backfill(env, ruleId) {
       // אותו סדר עדיפויות כמו בתגובה חדשה, אבל שולחים רק אם החוק שנבחר הוא זה שמתאים
       const match = findRule(rules, 'comment', mediaId, c.text);
       if (!match || match.id !== rule.id || match.flow) continue;
+      if (byAny(match, c.text) && await skipAny(env, match, c.username, c.text)) continue;
       const ins = await env.DB.prepare(
         `INSERT OR IGNORE INTO sends (event_id, source, rule_id, recipient_id, username, incoming_text, status, created_at)
          VALUES (?, 'comment', ?, NULL, ?, ?, 'pending', ?)`,

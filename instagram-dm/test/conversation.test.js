@@ -23,7 +23,7 @@ function setup(extraEnv = {}, fake = null) {
         bind(...a) { args = a; return st; },
         async first(col) { const row = sql.prepare(q).get(...args); return row ? (col ? row[col] : row) : null; },
         async all() { return { results: sql.prepare(q).all(...args) }; },
-        async run() { const x = sql.prepare(q).run(...args); return { meta: { changes: Number(x.changes) } }; },
+        async run() { const x = sql.prepare(q).run(...args); return { meta: { changes: Number(x.changes), last_row_id: Number(x.lastInsertRowid) } }; },
       };
       return st;
     },
@@ -575,4 +575,32 @@ test('every 5 minutes: a one-line summary for leads waiting for Shlomi (admin on
   await Promise.all(jobs);
   assert.equal(JSON.parse(t.lead().answers).summary, 'אמא מנתניה, בת 9, רוצה קבוצה');
   assert.doesNotMatch(asked, /0521234567/); // הטלפון לא נשלח ל-AI
+});
+
+test('a rule from new-rules.js: added once by reel link, sent to earlier commenters, and "כל תגובה" catches the rest', async () => {
+  const { NEW_RULES } = await import('../src/new-rules.js');
+  const { findRule } = await import('../src/match.js');
+  const r = NEW_RULES[0]; const old = r.until; r.until = Infinity;
+  const ts = new Date().toISOString();
+  const t = setup({}, (url) => {
+    if (url.includes('/me/media')) return new Response(JSON.stringify({ data: [{ id: 'other', permalink: 'https://www.instagram.com/reel/XXX/' }, { id: 'sch', permalink: `https://www.instagram.com/reel/${r.shortcode}/`, thumbnail_url: 't', timestamp: ts }] }));
+    if (url.includes('/sch/comments')) return new Response(JSON.stringify({ data: [
+      { id: 'a1', text: 'שניצל', username: 'one', timestamp: ts }, { id: 'a2', text: '❤️❤️', username: 'two', timestamp: ts },
+      { id: 'a3', text: 'וואו', username: 'two', timestamp: ts }, { id: 'a4', text: 'הבת שלי עם הפרעת אכילה', username: 'three', timestamp: ts }] }));
+    return null;
+  });
+  const worker = (await import('../src/index.js')).default;
+  const tick = async () => { const jobs = []; await worker.scheduled({}, t.env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); };
+  await tick(); await tick();
+  const rules = t.sql.prepare("SELECT * FROM rules WHERE media_id = 'sch'").all();
+  assert.equal(rules.length, 1); assert.equal(rules[0].follow_gate, 2);
+  const ids = t.sql.prepare('SELECT event_id FROM sends WHERE rule_id = ? ORDER BY event_id').all(rules[0].id).map((x) => x.event_id);
+  assert.deepEqual(ids, ['a1', 'a2']); // פעם אחת לאדם, ונושא רגיש נשאר לשלומי
+  const all = t.sql.prepare('SELECT * FROM rules').all();
+  const id = rules[0].id;
+  assert.equal(findRule(all, 'comment', 'sch', 'איזה יופי').id, id);
+  assert.equal(findRule(all, 'comment', 'sch', 'מתכון').id, id);
+  assert.notEqual(findRule(all, 'comment', 'other', 'איזה יופי')?.id, id);
+  assert.notEqual(findRule(all, 'comment', 'sch', 'כמה עולה אימון? איפה אתם?').id, id); // שאלה על אימונים ממשיכה לבוט
+  r.until = old;
 });
