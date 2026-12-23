@@ -71,10 +71,10 @@ export async function subscribe(env, token) {
   return call(graph(env, `/me/subscribed_apps?${p}`), { method: 'POST' });
 }
 
-export async function listMedia(env, token) {
+export async function listMedia(env, token, limit = 30) {
   const p = new URLSearchParams({
     fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp',
-    limit: '30',
+    limit: String(limit),
     access_token: token,
   });
   const res = await call(graph(env, `/me/media?${p}`));

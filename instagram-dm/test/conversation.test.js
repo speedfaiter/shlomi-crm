@@ -580,7 +580,7 @@ test('every 5 minutes: a one-line summary for leads waiting for Shlomi (admin on
 test('a rule from new-rules.js: added once by reel link, sent to earlier commenters, and "כל תגובה" catches the rest', async () => {
   const { NEW_RULES } = await import('../src/new-rules.js');
   const { findRule } = await import('../src/match.js');
-  const r = NEW_RULES[0]; const old = r.until; r.until = Infinity;
+  const r = NEW_RULES.find((x) => x.shortcode === 'DhQkslCoQBg'); const old = r.until; r.until = Infinity;
   const ts = new Date().toISOString();
   const t = setup({}, (url) => {
     if (url.includes('/me/media')) return new Response(JSON.stringify({ data: [{ id: 'other', permalink: 'https://www.instagram.com/reel/XXX/' }, { id: 'sch', permalink: `https://www.instagram.com/reel/${r.shortcode}/`, thumbnail_url: 't', timestamp: ts }] }));
@@ -602,5 +602,24 @@ test('a rule from new-rules.js: added once by reel link, sent to earlier comment
   assert.equal(findRule(all, 'comment', 'sch', 'מתכון').id, id);
   assert.notEqual(findRule(all, 'comment', 'other', 'איזה יופי')?.id, id);
   assert.notEqual(findRule(all, 'comment', 'sch', 'כמה עולה אימון? איפה אתם?').id, id); // שאלה על אימונים ממשיכה לבוט
+  r.until = old;
+});
+
+test('the sushi rule: works on every reel and reaches this week\'s comments on the old sushi reel', async () => {
+  const { NEW_RULES } = await import('../src/new-rules.js');
+  const { findRule } = await import('../src/match.js');
+  const r = NEW_RULES.find((x) => x.id === 'sushi'); const old = r.until; r.until = Infinity;
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString();
+  const t = setup({}, (url) => {
+    if (url.includes('/me/media')) return new Response(JSON.stringify({ data: [{ id: 'su', caption: 'סושי מאפינס', permalink: 'https://www.instagram.com/reel/S/', timestamp: day(56) }] }));
+    if (url.includes('/su/comments')) return new Response(JSON.stringify({ data: [{ id: 'n1', text: 'סושי', username: 'new', timestamp: day(0) }, { id: 'o1', text: 'סושי', username: 'oldone', timestamp: day(56) }] }));
+    return null;
+  });
+  const worker = (await import('../src/index.js')).default;
+  for (let i = 0; i < 2; i++) { const jobs = []; await worker.scheduled({}, t.env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); }
+  const rules = t.sql.prepare("SELECT * FROM rules WHERE button_url LIKE '%sushi%'").all();
+  assert.equal(rules.length, 1); assert.equal(rules[0].media_id, null);
+  assert.deepEqual(t.sql.prepare('SELECT event_id FROM sends WHERE rule_id = ?').all(rules[0].id).map((x) => x.event_id), ['n1']);
+  assert.equal(findRule(t.sql.prepare('SELECT * FROM rules').all(), 'comment', 'any', 'סושי!').id, rules[0].id);
   r.until = old;
 });

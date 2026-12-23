@@ -739,23 +739,26 @@ async function skipAny(env, rule, username, text) {
 async function addNewRules(env) {
   for (const r of NEW_RULES) {
     if (now() > r.until) continue;
-    const key = `rule_added_${r.shortcode}`;
+    const key = `rule_added_${r.shortcode || r.id}`;
     if (await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first()) continue;
     const s = await getSettings(env);
     if (!s.token) return;
-    const m = (await meta.listMedia(env, s.token)).find((x) => (x.permalink || '').includes(`/${r.shortcode}`));
+    // בלי shortcode: חוק לכל הפוסטים. scan = מילה בכיתוב של רילס ישנים שבודקים בהם תגובות מהשבוע האחרון
+    const media = await meta.listMedia(env, s.token, 100);
+    const m = r.shortcode ? media.find((x) => (x.permalink || '').includes(`/${r.shortcode}`)) : { id: null };
+    const extra = r.scan ? media.filter((x) => (x.caption || '').includes(r.scan)).map((x) => x.id) : [];
     if (!m) { console.log('new rule: reel not found yet', r.shortcode); continue; }
     const claim = await env.DB.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').bind(key, String(now())).run();
     if (!claim.meta.changes) continue;
     const ins = await env.DB.prepare(
       `INSERT INTO rules (source, keyword, media_id, media_label, media_thumb, message, public_reply, button_text, button_url, flow, follow_gate, pre_text, active, created_at)
        VALUES ('comment', ?, ?, ?, ?, ?, ?, ?, ?, 0, 2, ?, 1, ?)`,
-    ).bind(r.keyword, m.id, r.label, m.thumbnail_url || m.media_url || null, r.message, r.public_reply, r.button_text, r.button_url, r.pre_text, now()).run();
-    console.log('new rule added', r.shortcode, 'backfill', await backfill(env, ins.meta.last_row_id));
+    ).bind(r.keyword, m.id, r.label || null, m.thumbnail_url || m.media_url || null, r.message, r.public_reply, r.button_text, r.button_url, r.pre_text, now()).run();
+    console.log('new rule added', r.shortcode, 'backfill', await backfill(env, ins.meta.last_row_id, extra));
   }
 }
 
-async function backfill(env, ruleId) {
+async function backfill(env, ruleId, extra = []) {
   const s = await getSettings(env);
   if (!s.token) return 'backfill_error';
   const rule = await env.DB.prepare('SELECT * FROM rules WHERE id = ?').bind(ruleId).first();
@@ -766,6 +769,7 @@ async function backfill(env, ruleId) {
     const media = await meta.listMedia(env, s.token).catch(() => []);
     mediaIds = media.filter((m) => Date.parse(m.timestamp) / 1000 > now() - PRIVATE_REPLY_WINDOW).map((m) => m.id);
   }
+  mediaIds = [...new Set([...mediaIds, ...extra])];
   const { results: rules } = await env.DB.prepare('SELECT * FROM rules WHERE active = 1').all();
   let added = 0;
   for (const mediaId of mediaIds) {
