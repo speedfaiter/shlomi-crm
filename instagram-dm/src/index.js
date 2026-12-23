@@ -736,29 +736,40 @@ async function skipAny(env, rule, username, text) {
 }
 
 // חוקים שנוספו דרך הקוד (src/new-rules.js): מוצאים את הריל לפי הקישור, מוסיפים את החוק פעם אחת, ושולחים למי שכבר הגיב
+const RESCAN = 24 * HOUR; // יממה אחרי ההוספה בודקים שוב את התגובות, למקרה שמשהו נכשל בפעם הראשונה
 async function addNewRules(env) {
+  const s = await getSettings(env);
+  if (!s.token) return;
   for (const r of NEW_RULES) {
     if (now() > r.until) continue;
-    const key = `rule_added_${r.shortcode || r.id}`;
-    if (await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first()) continue;
-    const s = await getSettings(env);
-    if (!s.token) return;
-    // בלי shortcode: חוק לכל הפוסטים. scan = מילה בכיתוב של רילס ישנים שבודקים בהם תגובות מהשבוע האחרון
-    const media = await meta.listMedia(env, s.token, 100);
-    const m = r.shortcode ? media.find((x) => (x.permalink || '').includes(`/${r.shortcode}`)) : { id: null };
-    const extra = r.scan ? media.filter((x) => (x.caption || '').includes(r.scan)).map((x) => x.id) : [];
-    if (!m) { console.log('new rule: reel not found yet', r.shortcode); continue; }
-    const claim = await env.DB.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').bind(key, String(now())).run();
-    if (!claim.meta.changes) continue;
-    const ins = await env.DB.prepare(
-      `INSERT INTO rules (source, keyword, media_id, media_label, media_thumb, message, public_reply, button_text, button_url, flow, follow_gate, pre_text, active, created_at)
-       VALUES ('comment', ?, ?, ?, ?, ?, ?, ?, ?, 0, 2, ?, 1, ?)`,
-    ).bind(r.keyword, m.id, r.label || null, m.thumbnail_url || m.media_url || null, r.message, r.public_reply, r.button_text, r.button_url, r.pre_text, now()).run();
-    console.log('new rule added', r.shortcode, 'backfill', await backfill(env, ins.meta.last_row_id, extra));
+    try { await addNewRule(env, s, r); } catch (e) { console.error('new rule', r.shortcode || r.id, e.message); }
   }
 }
 
-async function backfill(env, ruleId, extra = []) {
+async function addNewRule(env, s, r) {
+  const name = r.shortcode || r.id;
+  const get = (k) => env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(k).first('value');
+  const addedAt = await get(`rule_added_${name}`);
+  if (addedAt) {
+    const id = Number(await get(`rule_id_${name}`));
+    if (id && r.shortcode && now() - Number(addedAt) < RESCAN) await backfill(env, id, true);
+    return;
+  }
+  // בלי shortcode: חוק לכל הפוסטים
+  const m = r.shortcode ? await meta.findMedia(env, s.token, r.shortcode) : { id: null };
+  if (!m) { console.log('new rule: reel not found', name); return; }
+  const put = (k, v) => env.DB.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').bind(k, String(v)).run();
+  if (!(await put(`rule_added_${name}`, now())).meta.changes) return;
+  const ins = await env.DB.prepare(
+    `INSERT INTO rules (source, keyword, media_id, media_label, media_thumb, message, public_reply, button_text, button_url, flow, follow_gate, pre_text, active, created_at)
+     VALUES ('comment', ?, ?, ?, ?, ?, ?, ?, ?, 0, 2, ?, 1, ?)`,
+  ).bind(r.keyword, m.id, r.label || null, m.thumbnail_url || m.media_url || null, r.message, r.public_reply, r.button_text, r.button_url, r.pre_text, now()).run();
+  await put(`rule_id_${name}`, ins.meta.last_row_id);
+  console.log('new rule added', name, 'backfill', await backfill(env, ins.meta.last_row_id, true));
+}
+
+// only: מתעלמים מחוקים אחרים שתופסים את אותה מילה (הכפילות נחסמת לפי מזהה התגובה)
+async function backfill(env, ruleId, only = false) {
   const s = await getSettings(env);
   if (!s.token) return 'backfill_error';
   const rule = await env.DB.prepare('SELECT * FROM rules WHERE id = ?').bind(ruleId).first();
@@ -769,8 +780,8 @@ async function backfill(env, ruleId, extra = []) {
     const media = await meta.listMedia(env, s.token).catch(() => []);
     mediaIds = media.filter((m) => Date.parse(m.timestamp) / 1000 > now() - PRIVATE_REPLY_WINDOW).map((m) => m.id);
   }
-  mediaIds = [...new Set([...mediaIds, ...extra])];
-  const { results: rules } = await env.DB.prepare('SELECT * FROM rules WHERE active = 1').all();
+  const { results: active } = await env.DB.prepare('SELECT * FROM rules WHERE active = 1').all();
+  const rules = only ? active.filter((x) => x.id === rule.id) : active;
   let added = 0;
   for (const mediaId of mediaIds) {
     const comments = await meta.listComments(env, s.token, mediaId).catch((e) => {

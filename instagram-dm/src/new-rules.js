@@ -1,16 +1,17 @@
 // חוקים שמוסיפים בלי להיכנס לדף הניהול: הבוט מוסיף כל אחד פעם אחת. אחר כך עורכים ומוחקים אותו בדף הניהול כרגיל.
+const SUSHI = {
+  until: Date.parse('2026-12-30T00:00:00Z') / 1000,
+  keyword: 'סושי, סושים, סוושי, סושיי, סושי מאפינס, מאפינס סושי, sushi',
+  message: 'הנה המתכון לסושי מאפינס בתבנית, בלי לגלגל ובלי מחצלת 🍣 בתיאבון!',
+  button_text: 'למתכון 🍣',
+  button_url: 'https://shlomichen.com/recipes/sushi-muffins/',
+  pre_text: 'היי {username}! 👋 ראיתי שביקשת את המתכון לסושי מאפינס 🍣 לשלוח לך?',
+  public_reply: 'בדקו את ההודעות 😉',
+};
+
 export const NEW_RULES = [
-  {
-    id: 'sushi', // לכל הפוסטים
-    scan: 'סושי',
-    until: Date.parse('2026-12-30T00:00:00Z') / 1000,
-    keyword: 'סושי, סושים, סוושי, סושיי, סושי מאפינס, מאפינס סושי, sushi',
-    message: 'הנה המתכון לסושי מאפינס בתבנית, בלי לגלגל ובלי מחצלת 🍣 בתיאבון!',
-    button_text: 'למתכון 🍣',
-    button_url: 'https://shlomichen.com/recipes/sushi-muffins/',
-    pre_text: 'היי {username}! 👋 ראיתי שביקשת את המתכון לסושי מאפינס 🍣 לשלוח לך?',
-    public_reply: 'בדקו את ההודעות 😉',
-  },
+  { ...SUSHI, id: 'sushi' }, // לכל הפוסטים
+  { ...SUSHI, shortcode: 'De7TyrrFp6q', label: 'סושי מאפינס בתבנית' }, // הריל עצמו, כולל מי שכבר הגיב
   {
     shortcode: 'DhQkslCoQBg',
     until: Date.parse('2026-12-29T00:00:00Z') / 1000,

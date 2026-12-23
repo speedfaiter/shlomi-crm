@@ -71,14 +71,27 @@ export async function subscribe(env, token) {
   return call(graph(env, `/me/subscribed_apps?${p}`), { method: 'POST' });
 }
 
-export async function listMedia(env, token, limit = 30) {
+export async function listMedia(env, token) {
   const p = new URLSearchParams({
     fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp',
-    limit: String(limit),
+    limit: '30',
     access_token: token,
   });
   const res = await call(graph(env, `/me/media?${p}`));
   return res.data || [];
+}
+
+// מחפש ריל לפי הקוד שבקישור, גם אם הוא ישן: עובר עמוד אחרי עמוד
+export async function findMedia(env, token, shortcode, maxPages = 12) {
+  const p = new URLSearchParams({ fields: 'id,thumbnail_url,media_url,permalink', limit: '25', access_token: token });
+  let url = graph(env, `/me/media?${p}`);
+  for (let i = 0; url && i < maxPages; i++) {
+    const res = await call(url);
+    const hit = (res.data || []).find((x) => (x.permalink || '').includes(`/${shortcode}`));
+    if (hit) return hit;
+    url = res.paging?.next || null;
+  }
+  return null;
 }
 
 // כל התגובות על פוסט/ריל (עד כמה עמודים), כדי לשלוח גם למי שהגיב לפני שהחוק נוסף

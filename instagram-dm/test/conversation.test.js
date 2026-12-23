@@ -605,21 +605,25 @@ test('a rule from new-rules.js: added once by reel link, sent to earlier comment
   r.until = old;
 });
 
-test('the sushi rule: works on every reel and reaches this week\'s comments on the old sushi reel', async () => {
+test('the sushi rules: old reel found on a later page, last week\'s comments answered once even if another rule has the word or the first scan failed', async () => {
   const { NEW_RULES } = await import('../src/new-rules.js');
   const { findRule } = await import('../src/match.js');
-  const r = NEW_RULES.find((x) => x.id === 'sushi'); const old = r.until; r.until = Infinity;
+  const rs = NEW_RULES.filter((x) => x.button_url.includes('sushi')); const old = rs.map((x) => x.until); rs.forEach((x) => { x.until = Infinity; });
   const day = (n) => new Date(Date.now() - n * 86400000).toISOString();
+  let fails = 1;
+  const j = (o, status = 200) => new Response(JSON.stringify(o), { status });
   const t = setup({}, (url) => {
-    if (url.includes('/me/media')) return new Response(JSON.stringify({ data: [{ id: 'su', caption: 'סושי מאפינס', permalink: 'https://www.instagram.com/reel/S/', timestamp: day(56) }] }));
-    if (url.includes('/su/comments')) return new Response(JSON.stringify({ data: [{ id: 'n1', text: 'סושי', username: 'new', timestamp: day(0) }, { id: 'o1', text: 'סושי', username: 'oldone', timestamp: day(56) }] }));
+    if (url === 'https://next/') return j({ data: [{ id: 'su', permalink: 'https://www.instagram.com/reel/De7TyrrFp6q/', timestamp: day(56) }] });
+    if (url.includes('/me/media')) return j({ data: [{ id: 'x', permalink: 'https://www.instagram.com/reel/X/', timestamp: day(20) }], paging: { next: 'https://next/' } });
+    if (url.includes('/su/comments')) return fails-- > 0 ? j({ error: { message: 'temporary' } }, 500) : j({ data: [{ id: 'n1', text: 'סושי', username: 'new', timestamp: day(0) }, { id: 'n2', text: 'יאמי', username: 'n2', timestamp: day(0) }, { id: 'o1', text: 'סושי', username: 'oldone', timestamp: day(56) }] });
     return null;
   });
+  t.sql.exec("INSERT INTO rules (source, keyword, media_id, message, active, created_at) VALUES ('comment', 'סושי', 'su', 'ישן', 1, 1)");
   const worker = (await import('../src/index.js')).default;
-  for (let i = 0; i < 2; i++) { const jobs = []; await worker.scheduled({}, t.env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); }
-  const rules = t.sql.prepare("SELECT * FROM rules WHERE button_url LIKE '%sushi%'").all();
-  assert.equal(rules.length, 1); assert.equal(rules[0].media_id, null);
-  assert.deepEqual(t.sql.prepare('SELECT event_id FROM sends WHERE rule_id = ?').all(rules[0].id).map((x) => x.event_id), ['n1']);
+  for (let i = 0; i < 3; i++) { const jobs = []; await worker.scheduled({}, t.env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); }
+  const rules = t.sql.prepare("SELECT * FROM rules WHERE button_url LIKE '%sushi%' ORDER BY id").all();
+  assert.deepEqual(rules.map((x) => x.media_id), [null, 'su']);
+  assert.deepEqual(t.sql.prepare('SELECT event_id, status FROM sends').all().map((x) => `${x.event_id} ${x.status}`), ['n1 sent']);
   assert.equal(findRule(t.sql.prepare('SELECT * FROM rules').all(), 'comment', 'any', 'סושי!').id, rules[0].id);
-  r.until = old;
+  rs.forEach((x, i) => { x.until = old[i]; });
 });
